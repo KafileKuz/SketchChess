@@ -27,12 +27,13 @@ export interface BoardProps {
   fx?: Fx | null
   fxKey?: number
   finisher?: FinisherId
-  moveFxEvent?: { from: Square; to: Square; key: number; useDefault?: boolean } | null
-  capFxEvent?: { sq: Square; key: number; useDefault?: boolean } | null
+  moveFxEvent?: { from: Square; to: Square; key: number; useDefault?: boolean; prismatic?: boolean } | null
+  capFxEvent?: { sq: Square; key: number; useDefault?: boolean; prismatic?: boolean } | null
   moveFx?: MoveFxId
   captureFx?: CaptureFxId
   paperMoveEvent?: PaperMovePayload | null
   paperFxRef?: MutableRefObject<PaperFxInstance | null>
+  prismatic?: boolean
   animMs?: number
   interactive?: boolean
   extraArrows?: Arrow[]
@@ -107,11 +108,13 @@ export function Board(p: BoardProps) {
   const s = size / 8
   const [sel, setSel] = useState<Square | null>(null)
   const [drag, setDrag] = useState<{ from: Square; x: number; y: number } | null>(null)
+  const dragRef = useRef<{ from: Square; x: number; y: number } | null>(null)
   const vel = useRef({ x: 0, y: 0, t: 0, vx: 0, vy: 0 })
   const [kicks, setKicks] = useState<Record<string, Kick>>({})
   const [arrows, setArrows] = useState<Arrow[]>([])
   const [marks, setMarks] = useState<Square[]>([])
   const [drawing, setDrawing] = useState<{ from: Square; to: Square; color: string } | null>(null)
+  const drawingRef = useRef<{ from: Square; to: Square; color: string } | null>(null)
   const prevPieces = useRef<Placed[]>(p.pieces)
   const handled = useRef(false)
 
@@ -200,12 +203,79 @@ export function Board(p: BoardProps) {
     return p.onMove(from, to)
   }
 
+  const finishDragAt = (x: number, y: number) => {
+    const curDraw = drawingRef.current
+    if (curDraw) {
+      drawingRef.current = null
+      setDrawing(null)
+      if (curDraw.from === curDraw.to) setMarks((m) => (m.includes(curDraw.from) ? m.filter((q) => q !== curDraw.from) : [...m, curDraw.from]))
+      else setArrows((a) => (a.some((q) => q.from === curDraw.from && q.to === curDraw.to) ? a.filter((q) => !(q.from === curDraw.from && q.to === curDraw.to)) : [...a, { from: curDraw.from, to: curDraw.to, color: curDraw.color }]))
+      return
+    }
+    const cur = dragRef.current
+    if (!cur) return
+    dragRef.current = null
+    setDrag(null)
+    const to = sqAt(x, y)
+    const from = cur.from
+    if (to && to !== from) {
+      const ok = tryMove(from, to, { x, y })
+      setSel(null)
+      if (!ok) springBack(from, x, y)
+    } else {
+      springBack(from, Math.max(0, Math.min(size, x)), Math.max(0, Math.min(size, y)))
+    }
+  }
+
+  useEffect(() => {
+    if (!drag && !drawing) return
+    const handleMove = (e: PointerEvent) => {
+      if (!ref.current) return
+      const r = ref.current.getBoundingClientRect()
+      const x = e.clientX - r.left, y = e.clientY - r.top
+      if (drawingRef.current) {
+        const sq = xySq(Math.floor(x / s), Math.floor(y / s), p.orientation)
+        if (sq && sq !== drawingRef.current.to) {
+          const next = { ...drawingRef.current, to: sq }
+          drawingRef.current = next
+          setDrawing(next)
+        }
+        return
+      }
+      if (!dragRef.current) return
+      const now = performance.now(), v = vel.current, dt = Math.max(1, now - v.t) / 1000
+      vel.current = { x, y, t: now, vx: ((x - v.x) / dt) * 0.5 + v.vx * 0.5, vy: ((y - v.y) / dt) * 0.5 + v.vy * 0.5 }
+      const next = { from: dragRef.current.from, x, y }
+      dragRef.current = next
+      setDrag(next)
+    }
+    const handleUp = (e: PointerEvent) => {
+      if (!ref.current) return
+      const r = ref.current.getBoundingClientRect()
+      finishDragAt(e.clientX - r.left, e.clientY - r.top)
+    }
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', handleUp)
+    window.addEventListener('pointercancel', handleUp)
+    return () => {
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', handleUp)
+      window.removeEventListener('pointercancel', handleUp)
+    }
+  }, [!!drag, !!drawing, s, p.orientation, size])
+
   const onDown = (e: React.PointerEvent) => {
     if (p.interactive === false) return
     const { x, y } = local(e)
     const sq = sqAt(x, y)
     if (!sq) return
-    if (e.button === 2) { setDrawing({ from: sq, to: sq, color: e.shiftKey ? '#3f7d4e' : e.altKey ? '#2f5d9a' : e.ctrlKey ? '#c79a2b' : '#b8452f' }); return }
+    if (e.button === 2) {
+      const d = { from: sq, to: sq, color: e.shiftKey ? '#3f7d4e' : e.altKey ? '#2f5d9a' : e.ctrlKey ? '#c79a2b' : '#b8452f' }
+      drawingRef.current = d
+      setDrawing(d)
+      ref.current?.setPointerCapture?.(e.pointerId)
+      return
+    }
     if (e.button !== 0) return
     setArrows([]); setMarks([])
     const pc = pieceAt(sq)
@@ -214,40 +284,36 @@ export function Board(p: BoardProps) {
     }
     if (pc && pc.code[0] === p.movableColor) {
       setSel(sq)
-      setDrag({ from: sq, x, y })
+      const d = { from: sq, x, y }
+      dragRef.current = d
+      setDrag(d)
       vel.current = { x, y, t: performance.now(), vx: 0, vy: 0 }
-      ;(e.target as Element).setPointerCapture?.(e.pointerId)
+      ref.current?.setPointerCapture?.(e.pointerId)
     } else setSel(null)
   }
   const onMoveP = (e: React.PointerEvent) => {
+    // Handled reliably by window pointermove when dragging/drawing; keep fast local update
+    if (!dragRef.current && !drawingRef.current) return
     const { x, y } = local(e)
-    if (drawing) { const sq = sqAt(x, y); if (sq && sq !== drawing.to) setDrawing({ ...drawing, to: sq }); return }
-    if (!drag) return
+    if (drawingRef.current) {
+      const sq = sqAt(x, y)
+      if (sq && sq !== drawingRef.current.to) {
+        const next = { ...drawingRef.current, to: sq }
+        drawingRef.current = next
+        setDrawing(next)
+      }
+      return
+    }
+    if (!dragRef.current) return
     const now = performance.now(), v = vel.current, dt = Math.max(1, now - v.t) / 1000
     vel.current = { x, y, t: now, vx: (x - v.x) / dt * 0.5 + v.vx * 0.5, vy: (y - v.y) / dt * 0.5 + v.vy * 0.5 }
-    setDrag({ ...drag, x, y })
+    const next = { from: dragRef.current.from, x, y }
+    dragRef.current = next
+    setDrag(next)
   }
   const onUp = (e: React.PointerEvent) => {
     const { x, y } = local(e)
-    if (drawing) {
-      const { from, to, color } = drawing
-      setDrawing(null)
-      if (from === to) setMarks((m) => (m.includes(from) ? m.filter((q) => q !== from) : [...m, from]))
-      else setArrows((a) => (a.some((q) => q.from === from && q.to === to) ? a.filter((q) => !(q.from === from && q.to === to)) : [...a, { from, to, color }]))
-      return
-    }
-    if (!drag) return
-    const to = sqAt(x, y)
-    const from = drag.from
-    setDrag(null)
-    if (to && to !== from) {
-      const ok = tryMove(from, to, { x, y })
-      setSel(null)
-      if (!ok) springBack(from, x, y)
-    } else if (to === from) {
-      // tiny drop on own square: keep selection, spring into place
-      springBack(from, x, y)
-    }
+    finishDragAt(x, y)
   }
   const springBack = (from: Square, x: number, y: number) => {
     const A = sqXY(from, p.orientation)
@@ -277,9 +343,9 @@ export function Board(p: BoardProps) {
   const highlightLast = settings.get('highlightLast', true)
 
   return (
-    <div className={`board-wrap ${shaking ? 'shake' : ''}`}>
+    <div className={`board-wrap ${shaking ? 'shake' : ''} ${p.prismatic ? 'prismatic' : ''}`}>
       <div ref={stageRef} className="board-stage">
-      <div ref={ref} className="board" onPointerDown={onDown} onPointerMove={onMoveP} onPointerUp={onUp} onContextMenu={(e) => e.preventDefault()}>
+      <div ref={ref} className="board" onPointerDown={onDown} onPointerMove={onMoveP} onPointerUp={onUp} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
         {/* squares */}
         {Array.from({ length: 64 }, (_, i) => {
           const x = i % 8, y = Math.floor(i / 8)
@@ -311,8 +377,8 @@ export function Board(p: BoardProps) {
           return <SpringPiece key={pc.sq + pc.code} code={pc.code} x={x} y={y} size={s} kick={kicks[pc.sq]} stiffness={p.animMs ? Math.max(120, 260000 / (p.animMs * p.animMs) * 4) : 380} />
         })}
         {/* move outline + capture + tactic flourishes */}
-        {p.moveFxEvent && <MoveFxLayer key={p.moveFxEvent.key} from={p.moveFxEvent.from} to={p.moveFxEvent.to} moveFx={p.moveFxEvent.useDefault ? 'ink_outline' : p.moveFx} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
-        {p.capFxEvent && <CaptureFxLayer key={'c' + p.capFxEvent.key} sq={p.capFxEvent.sq} captureFx={p.capFxEvent.useDefault ? 'cap_ink_blot' : p.captureFx} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
+        {p.moveFxEvent && <MoveFxLayer key={p.moveFxEvent.key} from={p.moveFxEvent.from} to={p.moveFxEvent.to} moveFx={p.moveFxEvent.useDefault ? 'ink_outline' : p.moveFx} prismatic={p.prismatic || p.moveFxEvent.prismatic} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
+        {p.capFxEvent && <CaptureFxLayer key={'c' + p.capFxEvent.key} sq={p.capFxEvent.sq} captureFx={p.capFxEvent.useDefault ? 'cap_ink_blot' : p.captureFx} prismatic={p.prismatic || p.capFxEvent.prismatic} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
         {p.fx && <FxLayer key={p.fxKey} fx={p.fx} s={s} finisher={p.finisher} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
         {p.fx && <FxBanner key={'b' + p.fxKey} fx={p.fx} />}
         {/* arrows */}

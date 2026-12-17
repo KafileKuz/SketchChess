@@ -41,11 +41,27 @@ function SniperRifle({ src, target, s, col }: { src: { x: number; y: number }; t
 }
 
 /* ==================== 16 HAND-DRAWN MOVE OUTLINE & TRAIL FX ==================== */
-export function MoveFxLayer({ from, to, moveFx, c, s }: { from: Square; to: Square; moveFx?: MoveFxId; c: C; s: number }) {
+export function MoveFxLayer({ from, to, moveFx, prismatic, c, s }: { from: Square; to: Square; moveFx?: MoveFxId; prismatic?: boolean; c: C; s: number }) {
   const active = moveFx ?? getEquippedMoveFx()
   const A = c(from), B = c(to)
   const h = s * 0.44
   let art: React.ReactNode = null
+
+  if (prismatic) {
+    const mx = (A.x + B.x) / 2 + (B.y - A.y) * 0.1, my = (A.y + B.y) / 2 - (B.x - A.x) * 0.1
+    art = (
+      <g>
+        <path className="fx-draw" d={`M${A.x} ${A.y}Q${mx} ${my} ${B.x} ${B.y}`} fill="none" stroke="url(#prismatic-grad)" strokeWidth={s * 0.14} strokeLinecap="round" opacity=".82" pathLength={1} />
+        <g transform={`translate(${B.x} ${B.y})`}>
+          <rect className="fx-outline" x={-h} y={-h} width={h * 2} height={h * 2} rx="6" fill="none" stroke="url(#prismatic-grad)" strokeWidth="3.8" />
+          {[0, 1].map((i) => (
+            <circle key={i} className="fx-ring" r={s * (0.34 + i * 0.18)} fill="none" stroke="url(#prismatic-grad)" strokeWidth="2.4" style={{ animationDelay: `${i * 0.08}s` }} />
+          ))}
+        </g>
+      </g>
+    )
+    return <svg className="fx" width={s * 8} height={s * 8}>{art}</svg>
+  }
 
   switch (active) {
     case 'ink_outline':
@@ -166,11 +182,32 @@ export function MoveFxLayer({ from, to, moveFx, c, s }: { from: Square; to: Squa
 }
 
 /* ==================== 10 HAND-DRAWN CAPTURE FX ==================== */
-export function CaptureFxLayer({ sq, captureFx, c, s }: { sq: Square; captureFx?: CaptureFxId; c: C; s: number }) {
+export function CaptureFxLayer({ sq, captureFx, prismatic, c, s }: { sq: Square; captureFx?: CaptureFxId; prismatic?: boolean; c: C; s: number }) {
   const active = captureFx ?? getEquippedCaptureFx()
   const T = c(sq)
   const h = s * 0.46
   let art: React.ReactNode = null
+
+  if (prismatic) {
+    art = (
+      <g transform={`translate(${T.x} ${T.y})`}>
+        <circle className="fx-ring" r={s * 0.56} fill="none" stroke="url(#prismatic-grad)" strokeWidth="4.5" />
+        <circle className="fx-ring" r={s * 0.84} fill="none" stroke="url(#prismatic-grad)" strokeWidth="2.2" style={{ animationDelay: '0.07s' }} />
+        {Array.from({ length: 12 }, (_, i) => (
+          <polygon
+            key={i}
+            className="fx-shard"
+            points="0,-9 6,6 -6,6"
+            fill="url(#prismatic-grad)"
+            stroke="#2a2420"
+            strokeWidth="1.1"
+            style={{ ['--dx' as string]: `${Math.cos((i * Math.PI) / 6) * s * 1.35}px`, ['--dy' as string]: `${Math.sin((i * Math.PI) / 6) * s * 1.35}px`, animationDelay: `${i * 0.015}s` }}
+          />
+        ))}
+      </g>
+    )
+    return <svg className="fx" width={s * 8} height={s * 8}>{art}</svg>
+  }
 
   switch (active) {
     case 'cap_paper_rip':

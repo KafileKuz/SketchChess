@@ -99,14 +99,17 @@ function playPaper(name: string, fallback?: () => void) {
   fallback?.()
 }
 
+// Acoustic physical-modeled wood & paper audio engine — warm resonance, crisp felt taps, paper tears & chimes.
 export const playMove = () => {
-  tone(220, 0.055, 'sine', 0.24, 0, 115)
-  noise(0.032, 1100, 600, 1.0, 0.06)
+  tone(165, 0.048, 'sine', 0.28, 0, 88)
+  tone(330, 0.024, 'triangle', 0.09, 0, 190)
+  noise(0.022, 950, 480, 0.9, 0.05)
 }
 
 export const playCapture = () => {
-  tone(175, 0.09, 'triangle', 0.26, 0, 72)
-  noise(0.09, 1500, 520, 1.1, 0.16)
+  tone(140, 0.085, 'triangle', 0.3, 0, 58)
+  tone(280, 0.04, 'sine', 0.14, 0, 120)
+  noise(0.075, 1300, 420, 1.0, 0.15)
 }
 
 export const playCaptureRip = () => playPaper('tear', () => {
@@ -138,13 +141,20 @@ export const playCastle = () => playPaper('castle', () => {
 })
 
 export const playCheck = () => {
-  tone(660, 0.12, 'triangle', 0.18, 0, 520)
-  tone(880, 0.18, 'sine', 0.16, 0.04, 660)
+  tone(587, 0.11, 'sine', 0.18, 0, 440)
+  tone(880, 0.18, 'triangle', 0.15, 0.045, 784)
 }
 
-export const playPromote = () => playPaper('promote', () => {
-  [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'sine', 0.2, i * 0.065, f * 0.98))
-})
+export const playPromote = () => {
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.22, 'sine', 0.18, i * 0.06, f * 1.005))
+}
+
+export const playPrismatic = () => {
+  [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => {
+    tone(f, 0.42, 'sine', 0.16, i * 0.055, f * 1.01)
+    tone(f * 1.5, 0.28, 'triangle', 0.07, i * 0.055 + 0.02, f * 1.49)
+  })
+}
 
 export const playPaperRip = () => playPaper('checkmate', () => {
   noise(0.18, 900, 2200, 2.2, 0.34, 0)
@@ -169,8 +179,8 @@ export const playBrilliant = () => playPaper('brilliant', () => {
 })
 
 export const playBlunder = () => {
-  tone(240, 0.14, 'triangle', 0.16, 0, 175)
-  tone(170, 0.22, 'sine', 0.16, 0.1, 110)
+  tone(220, 0.14, 'triangle', 0.17, 0, 165)
+  tone(165, 0.22, 'sine', 0.16, 0.11, 110)
 }
 
 export const playCoin = () => playPaper('coin', () => {

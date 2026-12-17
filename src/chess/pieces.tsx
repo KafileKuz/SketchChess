@@ -33,6 +33,13 @@ export function InkDefs() {
           <stop offset="0" stopColor="#fffaf0" />
           <stop offset="1" stopColor="#efe2c4" />
         </radialGradient>
+        <linearGradient id="prismatic-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#ff5f87" />
+          <stop offset="25%" stopColor="#ffd166" />
+          <stop offset="50%" stopColor="#06d6a0" />
+          <stop offset="75%" stopColor="#4cc9f0" />
+          <stop offset="100%" stopColor="#b5179e" />
+        </linearGradient>
       </defs>
     </svg>
   )

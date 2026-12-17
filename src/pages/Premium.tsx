@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { addCoins, useShop } from '../store/shop'
+import { useAuth } from '../store/auth'
+import { useFounder } from '../store/founder'
 import { useLang } from '../i18n'
 import { playCoin } from '../game/sound'
 import { CheckIcon, CoinIcon, CrownIcon, SparkIcon } from '../components/Icons'
@@ -12,6 +14,8 @@ const PACKS = [
 
 export default function Premium() {
   const { coins } = useShop()
+  const { user } = useAuth()
+  const founder = useFounder(user)
   const { lang } = useLang()
   const [notice, setNotice] = useState('')
 
@@ -50,16 +54,25 @@ export default function Premium() {
           <button disabled>{lang === 'th' ? 'แพ็กเกจปัจจุบัน' : 'Current Plan'}</button>
         </div>
 
-        <div className="shop-card equipped">
-          <b><CrownIcon size={18} /> SketchChess+ Membership</b>
+        <div className={`shop-card equipped ${founder.lifetimePremium ? 'prismatic-card' : ''}`}>
+          <b>
+            <CrownIcon size={18} /> SketchChess+ Membership{' '}
+            {founder.lifetimePremium && <span className="title-badge prismatic-pill">LIFETIME FREE</span>}
+          </b>
           <ul className="auth-perks" style={{ margin: '6px 0' }}>
             <li><SparkIcon size={15} /> {lang === 'th' ? 'ปลดล็อกเอฟเฟกต์ทั้งหมด 36 แบบ + แพ็กมีมทันที' : 'Instant unlock for all 36 Ink Effects & Meme Pack'}</li>
             <li><SparkIcon size={15} /> {lang === 'th' ? 'Game Review ไม่จำกัด + เก็บคลังโจทย์จากเกมส่วนตัว' : 'Unlimited Deep Game Reviews & Custom Puzzle Bank'}</li>
             <li><SparkIcon size={15} /> {lang === 'th' ? 'เหรียญหมึก x2 ทุกแมตช์ที่เล่นจบ' : '2x Ink Coins earned on every match'}</li>
           </ul>
-          <button className="on" onClick={() => demoTopUp(500, 'SketchChess+')}>
-            {lang === 'th' ? 'ทดลองรับโบนัส SketchChess+ (+500 เหรียญ)' : 'Claim SketchChess+ Preview (+500 Coins)'}
-          </button>
+          {founder.lifetimePremium ? (
+            <button className="on" disabled>
+              <CheckIcon size={14} /> {lang === 'th' ? 'ปลดล็อกพรีเมียมถาวรแล้ว (Kuz Slayer!)' : 'Lifetime Premium Active (Kuz Slayer Reward!)'}
+            </button>
+          ) : (
+            <button className="on" onClick={() => demoTopUp(500, 'SketchChess+')}>
+              {lang === 'th' ? 'ทดลองรับโบนัส SketchChess+ (+500 เหรียญ)' : 'Claim SketchChess+ Preview (+500 Coins)'}
+            </button>
+          )}
         </div>
       </div>
 

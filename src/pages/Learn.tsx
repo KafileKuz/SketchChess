@@ -303,13 +303,13 @@ function Demo({ name, fen, san }: { name: string; fen: string; san: string }) {
 }
 
 const RULES: [MoveClass, { en: string; th: string }][] = [
-  ['brilliant', { en: 'Best move + sound piece sacrifice while keeping winning/equal chances (>=50%)', th: 'เป็นตาที่ดีที่สุด + ยอมเสียหมากโดยหลังเดินยังได้เปรียบ (>=50%)' }],
-  ['great', { en: 'Best move and the second-best move is >20% worse — the only winning move', th: 'เป็นตาที่ดีที่สุด และตาอันดับ 2 แย่กว่ามาก (ห่าง >20%)' }],
-  ['best', { en: 'Matches Stockfish 19 or loses <3% win probability', th: 'ตรงกับ Stockfish 19 หรือเสียโอกาสชนะ <3%' }],
-  ['good', { en: 'Loses 3–8% win probability (or still winning by +3.5 pawns or more)', th: 'เสียโอกาสชนะ 3–8% (หรือยังได้เปรียบขาด +3.5 เบี้ยขึ้นไป)' }],
-  ['inaccuracy', { en: 'Loses 8–15% win probability', th: 'เสียโอกาสชนะ 8–15%' }],
-  ['mistake', { en: 'Loses 15–28% win probability', th: 'เสียโอกาสชนะ 15–28%' }],
-  ['blunder', { en: 'Loses >=28% win probability (never triggered if still +3.5 up or already -5 down)', th: 'เสียโอกาสชนะ >=28% (ไม่นับหากยังชนะขาด +3.5 เบี้ย หรือเป็นรองขาด -5 เบี้ยอยู่แล้ว)' }],
+  ['brilliant', { en: 'Strict Chess.com/Lichess criteria: rare non-pawn piece sacrifice when NOT already crushing (<+3.5), keeping >=48% win chance, while 2nd-best move drops >=10% (after move 5)', th: 'มาตรฐาน Chess.com/Lichess: เสียสละหมากจริง (ไม่นับเบี้ย) ขณะที่ยังไม่ชนะขาด (<+3.5) หลังเดินยัง >=48% และตาอันดับ 2 แย่ลงอย่างน้อย 10% (หลังตาที่ 5)' }],
+  ['great', { en: 'Best move when the 2nd-best move loses >=20% win probability — the critical only move', th: 'เป็นตาที่ดีที่สุด และตาอันดับ 2 แย่กว่ามาก (ห่าง >=20%) — ตาสำคัญเพียงตาเดียว' }],
+  ['best', { en: 'Matches Stockfish 19 top choice or loses <2% win probability', th: 'ตรงกับ Stockfish 19 หรือเสียโอกาสชนะ <2%' }],
+  ['good', { en: 'Loses 2–6% win probability (or still winning by +4.0 pawns or more)', th: 'เสียโอกาสชนะ 2–6% (หรือยังได้เปรียบขาด +4.0 เบี้ยขึ้นไป)' }],
+  ['inaccuracy', { en: 'Loses 6–12% win probability', th: 'เสียโอกาสชนะ 6–12%' }],
+  ['mistake', { en: 'Loses 12–22% win probability', th: 'เสียโอกาสชนะ 12–22%' }],
+  ['blunder', { en: 'Loses >=22% win probability (softened if already +4.0 up or -5.0 down)', th: 'เสียโอกาสชนะ >=22% (ลดหย่อนหากยังชนะขาด +4.0 หรือเป็นรองขาด -5.0 อยู่แล้ว)' }],
 ]
 
 export default function Learn() {

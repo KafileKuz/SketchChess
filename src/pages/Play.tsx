@@ -5,20 +5,24 @@ import { PromotionPicker } from '../components/PromotionPicker'
 import { GameOverModal } from '../components/GameOverModal'
 import { CheckmateCutscene } from '../components/CheckmateCutscene'
 import { CaptureCutscene } from '../components/CaptureCutscene'
-import { getEngine, classify, whiteCp, winPct, type MoveClass } from '../engine/stockfish'
+import { KuzAwakenCutscene } from '../components/KuzAwakenCutscene'
+import { getEngine, classify, isTrueSacrifice, whiteCp, winPct, type MoveClass } from '../engine/stockfish'
 import { matchOpening } from '../engine/openingBook'
 import { useBoardGame, settings } from '../game/useBoardGame'
 import { addCoins, useShop } from '../store/shop'
 import { BOT_ELOS, recordGameResult, useElo } from '../store/elo'
+import { useAuth } from '../store/auth'
+import { useFounder } from '../store/founder'
+import { recordMoveTelemetry } from '../store/anticheat'
 import { go } from '../router'
 import { useLang } from '../i18n'
-import { playCoin, playDraw, playLose, playWin } from '../game/sound'
-import { BookIcon, BotIcon, ChartIcon, FlagIcon, UserIcon } from '../components/Icons'
+import { playCoin, playDraw, playLose, playPrismatic, playWin } from '../game/sound'
+import { showToast } from '../components/Toast'
+import { BookIcon, BotIcon, ChartIcon, CrownIcon, FlagIcon, UserIcon } from '../components/Icons'
 
 const LEVELS = [[0, 1], [0, 1], [1, 2], [3, 3], [7, 6], [11, 9], [16, 12], [20, 16]]
 const RANDOM_CHANCE = [0.75, 0.45, 0.2, 0, 0, 0, 0, 0]
 const BOT_NAMES = ['Inkling', 'Sketchy', 'Crumple', 'Brushstroke', 'India Ink', 'Atelier', 'Grand Sketch', 'Stockfish 19']
-const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 
 const TIME_MODES = [
   { id: 'bullet', label: '1+0 Bullet', sec: 60 },
@@ -41,6 +45,8 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   const G = useBoardGame()
   const { g } = G
   const { finisher, captureFx, moveFx } = useShop()
+  const { user } = useAuth()
+  const founder = useFounder(user)
   const elo = useElo()
 
   const [humanColor, setHumanColor] = useState<'w' | 'b'>('w')
@@ -63,11 +69,14 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   const [classes, setClasses] = useState<(MoveClass | undefined)[]>([])
   const classesRef = useRef<(MoveClass | undefined)[]>([])
   const [cutscene, setCutscene] = useState<{ winner: 'w' | 'b'; piece: string } | null>(null)
+  const [kuzCutscene, setKuzCutscene] = useState(false)
   const [gameOverInfo, setGameOverInfo] = useState<{
-    title: string; reason: string; coins: number; rating: number; provisional: boolean; gamesPlayed: number; delta: number
+    title: string; reason: string; coins: number; rating: number; provisional: boolean; gamesPlayed: number; delta: number; kuzSlayer?: boolean
   } | null>(null)
   const lastEval = useRef<{ fen: string; cp: number; best: string; second: number | null }>({ fen: '', cp: 20, best: '', second: null })
   const evalQueue = useRef(Promise.resolve())
+  const clockPausedUntil = useRef(0)
+  const moveStartAt = useRef(performance.now())
   const engine = getEngine()
 
   useEffect(() => {
@@ -78,19 +87,55 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
 
   useEffect(() => { evaluate(null) }, [])
 
-  // Live countdown clock for Bullet / Blitz / Rapid
+  // Live countdown clock for Bullet / Blitz / Rapid (pauses during piece animations & cutscenes!)
   useEffect(() => {
-    if (baseSec === 0 || g.isGameOver() || timedOut || resigned || g.history().length === 0) return
+    if (baseSec === 0 || g.isGameOver() || timedOut || resigned || kuzCutscene || g.history().length === 0) return
     const id = setInterval(() => {
+      if (performance.now() < clockPausedUntil.current) return
       const turn = g.turn()
       setClocks((prev) => ({ ...prev, [turn]: Math.max(0, prev[turn] - 0.25) }))
     }, 250)
     return () => clearInterval(id)
-  }, [baseSec, G.fen, timedOut, resigned])
+  }, [baseSec, G.fen, timedOut, resigned, kuzCutscene])
+
+  const triggerUnleashKuz = () => {
+    if (!founder.verified || founder.kuzActive) return
+    playPrismatic()
+    setKuzCutscene(true)
+    founder.activateKuzBoss()
+    clockPausedUntil.current = performance.now() + 2000
+    // Reset board 1 time and give opponent White while Founder enters on Black as DEV Kuz
+    const s = TIME_MODES.find((x) => x.id === timeId)?.sec ?? 300
+    G.load(); setClasses([]); classesRef.current = []; setPm(null); setEvalCp(20); setGameOverInfo(null)
+    setCutscene(null); setTimedOut(null); setResigned(null); setOpeningName(null); setClocks({ w: s, b: s })
+    lastEval.current = { fen: '', cp: 20, best: '', second: null }
+    setHumanColor('b'); setOrientation('b')
+    showToast(isTh ? 'Kuz ตื่นขึ้นแล้ว! อีกฝ่ายได้เดินขาว (Prismatic VFX Active)' : 'KUZ UNLEASHED! Opponent plays White · Prismatic VFX Active!')
+    setTimeout(() => { setKuzCutscene(false); evaluate(null) }, 1850)
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'k' && founder.verified && !founder.kuzActive) {
+        e.preventDefault()
+        triggerUnleashKuz()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [founder.verified, founder.kuzActive, timeId])
 
   const finalizeOutcome = (result: 'win' | 'loss' | 'draw', title: string, reason: string, coins: number, isCheckmate = false) => {
     settings.set('lastGame', g.pgn())
-    addCoins(coins)
+    const mult = founder.lifetimePremium ? 2 : 1
+    addCoins(coins * mult)
+
+    // Kuz Slayer is awarded ONLY to a challenger defeating Kuz in PvP (local 2P challenger), never when the Founder loses to a bot!
+    let kuzSlayer = false
+    if (mode === 'local' && founder.kuzActive && result === 'loss') {
+      founder.grantKuzSlayerReward()
+      kuzSlayer = true
+    }
 
     const hist = g.history({ verbose: true }) as Move[]
     const playerClasses = classesRef.current.filter((_, idx) => mode === 'local' || hist[idx]?.color === humanColor)
@@ -122,7 +167,7 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
       if (result === 'win') playWin()
       else if (result === 'draw') playDraw()
       else playLose()
-      setGameOverInfo({ title, reason, coins, rating: nextRating, provisional, gamesPlayed, delta })
+      setGameOverInfo({ title, reason, coins: coins * mult, rating: nextRating, provisional, gamesPlayed, delta, kuzSlayer })
     }, delay)
   }
 
@@ -164,13 +209,12 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
     if (book.name) setOpeningName(book.name)
     if (!book.isBook && before.fen !== mv.before) return
     const isBest = before.best === mv.from + mv.to + (mv.promotion ?? '')
-    const attackers = g.attackers(mv.to, g.turn())
-    const cheaper = attackers.some((a) => VAL[g.get(a)!.type] < VAL[mv.piece])
-    const defended = g.attackers(mv.to, mv.color).length > 0
-    const sacrifice = attackers.length > 0 && (cheaper || !defended) && VAL[mv.piece] > (mv.captured ? VAL[mv.captured] : 0) + 1
+    const sacrifice = isTrueSacrifice(g, mv)
     const s = mv.color === 'w' ? 1 : -1
-    const onlyMove = before.second != null && winPct(s * before.cp) - winPct(s * before.second) > 20
-    const cls = classify({ before: before.cp, after: cp, mover: mv.color, isBest, sacrifice, onlyMove, isBook: book.isBook })
+    const secondGap = before.second != null ? winPct(s * before.cp) - winPct(s * before.second) : 0
+    const onlyMove = secondGap > 20
+    const moveNumber = Math.ceil(histSans.length / 2)
+    const cls = classify({ before: before.cp, after: cp, mover: mv.color, isBest, sacrifice, onlyMove, secondGap, moveNumber, isBook: book.isBook })
     setClasses((c) => {
       const n = [...c]
       n[histSans.length - 1] = cls
@@ -180,9 +224,12 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   }
 
   const afterMove = (mv: Move) => {
+    clockPausedUntil.current = performance.now() + animMs + 60
+    moveStartAt.current = performance.now()
     const snap = g.history()
     const book = matchOpening(snap)
     if (book.name) setOpeningName(book.name)
+    else if (snap.length <= 4) setOpeningName(null)
     evaluate(mv, snap)
     if (g.isGameOver()) {
       const winner = g.isCheckmate() ? (g.turn() === 'w' ? 'b' : 'w') : null
@@ -199,13 +246,19 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   }
 
   const doMove = (from: Square, to: Square, promotion?: string) => {
-    if (timedOut || resigned) return false
+    if (timedOut || resigned || kuzCutscene) return false
     if (!promotion && G.needsPromo(from, to)) {
       if (settings.get('autoQueen', false)) promotion = 'q'
       else { setPromo([from, to]); return true }
     }
-    const mv = G.play({ from, to, promotion })
-    if (mv) afterMove(mv)
+    const elapsed = performance.now() - moveStartAt.current
+    const uci = from + to + (promotion ?? '')
+    const isTop = lastEval.current.best === uci
+    const mv = G.play({ from, to, promotion }, { isLocalPlayer: true, prismatic: founder.kuzActive })
+    if (mv) {
+      recordMoveTelemetry(elapsed, isTop, document.hidden)
+      afterMove(mv)
+    }
     return !!mv
   }
   const setPm = (pm: [Square, Square] | null) => { premoveRef.current = pm; setPremove(pm) }
@@ -249,9 +302,10 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   }, [G.fen, mode, humanColor, level, timedOut, resigned])
 
   const reset = (color = humanColor, nextTimeId = timeId) => {
+    founder.deactivateKuzBoss()
     const s = TIME_MODES.find((x) => x.id === nextTimeId)?.sec ?? 300
     G.load(); setClasses([]); classesRef.current = []; setPm(null); setEvalCp(20); setGameOverInfo(null)
-    setCutscene(null); setTimedOut(null); setResigned(null); setOpeningName(null); setClocks({ w: s, b: s })
+    setCutscene(null); setKuzCutscene(false); setTimedOut(null); setResigned(null); setOpeningName(null); setClocks({ w: s, b: s })
     lastEval.current = { fen: '', cp: 20, best: '', second: null }
     setHumanColor(color); setOrientation(color)
     setTimeout(() => evaluate(null))
@@ -309,12 +363,13 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
         </div>
         <Board
           pieces={G.pieces} orientation={orientation}
-          movableColor={gameDone ? null : movable} sideToMove={g.turn()}
+          movableColor={gameDone || kuzCutscene ? null : movable} sideToMove={g.turn()}
           dests={G.dests} onMove={(f, t) => doMove(f, t)}
           onPremove={premoveOn && mode === 'bot' ? (f, t) => setPm([f, t]) : undefined}
           premove={premove} lastMove={G.last ? [G.last.from, G.last.to] : null}
           checkSq={G.checkSq} badge={null} fx={G.fx} fxKey={G.fxKey}
           finisher={finisher} captureFx={captureFx} moveFx={moveFx}
+          prismatic={founder.kuzActive}
           moveFxEvent={G.moveFxEvent} capFxEvent={G.capFxEvent} paperMoveEvent={G.paperMoveEvent} animMs={animMs}
         />
         <div className="player-bar">
@@ -374,6 +429,11 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
           <button onClick={() => reset()}>{t('new_game')}</button>
           {!gameDone && sans.length > 0 && <button onClick={resign}><FlagIcon size={14} /> {t('resign')}</button>}
         </div>
+        {founder.verified && !founder.kuzActive && (
+          <button className="prismatic-btn" onClick={triggerUnleashKuz} title="Ctrl+Shift+K">
+            <CrownIcon size={14} /> {isTh ? 'เปิดใช้งานร่าง Kuz (Prismatic + ยกขาวให้อีกฝ่าย)' : 'Unleash Kuz (Reset · Play Black · Prismatic)'}
+          </button>
+        )}
         <details>
           <summary>{t('settings')}</summary>
           <label><input type="checkbox" checked={premoveOn} onChange={(e) => { setPremoveOn(e.target.checked); setPm(null) }} /> {t('set_premove')}</label>
@@ -392,6 +452,7 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
         <p className="hint">{t('hint_controls')}</p>
       </aside>
       {promo && <PromotionPicker color={g.turn()} onCancel={() => { setPromo(null); G.sync() }} onPick={(p) => { const [f, t] = promo; setPromo(null); doMove(f, t, p) }} />}
+      {kuzCutscene && <KuzAwakenCutscene />}
       {cutscene && <CheckmateCutscene winner={cutscene.winner} piece={cutscene.piece} finisher={finisher} />}
       <CaptureCutscene event={G.specialCapture} />
       {gameOverInfo && (
@@ -403,6 +464,7 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
           provisional={gameOverInfo.provisional}
           gamesPlayed={gameOverInfo.gamesPlayed}
           ratingDelta={gameOverInfo.delta}
+          kuzSlayerBanner={gameOverInfo.kuzSlayer}
           classes={classes}
           onAnalyze={() => { setGameOverInfo(null); settings.set('lastGame', g.pgn()); go('analysis') }}
           onRematch={() => reset()}

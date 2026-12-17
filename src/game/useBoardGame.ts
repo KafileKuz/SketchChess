@@ -21,6 +21,7 @@ export interface SpecialCaptureEvent {
 export interface ActorFxOptions {
   isLocalPlayer?: boolean
   paperLoadout?: Partial<Record<PaperSlot, string>>
+  prismatic?: boolean
 }
 
 const DEFAULT_OPPONENT_PAPER: Partial<Record<PaperSlot, string>> = {
@@ -36,8 +37,8 @@ export function useBoardGame(startFen?: string) {
   const [fen, setFen] = useState(game.current.fen())
   const [fx, setFx] = useState<Fx | null>(null)
   const [fxKey, setFxKey] = useState(0)
-  const [moveFxEvent, setMoveFxEvent] = useState<{ from: Square; to: Square; key: number; useDefault?: boolean } | null>(null)
-  const [capFxEvent, setCapFxEvent] = useState<{ sq: Square; key: number; useDefault?: boolean } | null>(null)
+  const [moveFxEvent, setMoveFxEvent] = useState<{ from: Square; to: Square; key: number; useDefault?: boolean; prismatic?: boolean } | null>(null)
+  const [capFxEvent, setCapFxEvent] = useState<{ sq: Square; key: number; useDefault?: boolean; prismatic?: boolean } | null>(null)
   const [paperMoveEvent, setPaperMoveEvent] = useState<PaperMovePayload | null>(null)
   const [specialCapture, setSpecialCapture] = useState<SpecialCaptureEvent | null>(null)
   const fxTimer = useRef(0)
@@ -108,12 +109,12 @@ export function useBoardGame(startFen?: string) {
         }
 
         clearTimeout(moveTimer.current)
-        setMoveFxEvent({ from: mv.from, to: mv.to, key: k, useDefault: !isLocal })
+        setMoveFxEvent({ from: mv.from, to: mv.to, key: k, useDefault: !isLocal, prismatic: actorOpts?.prismatic })
         moveTimer.current = window.setTimeout(() => setMoveFxEvent(null), 900)
 
         if (mv.captured && !g.isCheckmate()) {
           clearTimeout(capTimer.current)
-          setCapFxEvent({ sq: mv.to, key: k, useDefault: !isLocal })
+          setCapFxEvent({ sq: mv.to, key: k, useDefault: !isLocal, prismatic: actorOpts?.prismatic })
           capTimer.current = window.setTimeout(() => setCapFxEvent(null), 1300)
 
           const specKind: SpecialCaptureEvent['kind'] | null =

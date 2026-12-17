@@ -19,6 +19,7 @@ const DICT = {
   nav_bot: { en: 'Play Bot', th: 'เล่นกับบอท', ja: 'ボット対戦', zh: '人机对战', ko: '봇 대전', es: 'Jugar Bot' },
   nav_puzzle: { en: 'Puzzles', th: 'Puzzle Bot', ja: '詰将棋', zh: '战术题', ko: '퍼즐', es: 'Problemas' },
   nav_online: { en: 'Online', th: 'ออนไลน์', ja: 'オンライン', zh: '在线对战', ko: '온라인', es: 'En línea' },
+  nav_live: { en: 'Live', th: 'ไลฟ์สด', ja: 'ライブ', zh: '直播', ko: '라이브', es: 'En vivo' },
   nav_analysis: { en: 'Game Review', th: 'รีวิวเกม', ja: '棋譜解析', zh: '复盘分析', ko: '게임 리뷰', es: 'Revisión' },
   nav_learn: { en: 'Learn', th: 'ฝึกสอน & กฎ', ja: '学ぶ', zh: '教程', ko: '배우기', es: 'Aprender' },
   nav_shop: { en: 'Shop', th: 'ร้านค้า', ja: 'ショップ', zh: '商店', ko: '상점', es: 'Tienda' },
@@ -27,12 +28,12 @@ const DICT = {
   nav_settings: { en: 'Settings', th: 'ตั้งค่า', ja: '設定', zh: '设置', ko: '설정', es: 'Ajustes' },
   signin_guest: { en: 'Sign In', th: 'เข้าสู่ระบบ', ja: 'ログイン', zh: '登录', ko: '로그인', es: 'Iniciar sesión' },
   footer: {
-    en: 'SketchChess · hand-inked chess · powered by Stockfish 19 (GPLv3)',
-    th: 'SketchChess · หมากรุกลายเส้นวาดมือ · ขับเคลื่อนด้วย Stockfish 19 (GPLv3)',
-    ja: 'SketchChess · 手描き風チェス · Stockfish 19 搭載',
-    zh: 'SketchChess · 手绘墨线国际象棋 · Stockfish 19 驱动',
-    ko: 'SketchChess · 손그림 체스 · Stockfish 19 기반',
-    es: 'SketchChess · ajedrez dibujado a mano · con Stockfish 19',
+    en: 'SketchChess · Craftical Studio · powered by Stockfish 19 (GPLv3)',
+    th: 'SketchChess · ผลงานโดย Craftical Studio · ขับเคลื่อนด้วย Stockfish 19 (GPLv3)',
+    ja: 'SketchChess · Craftical Studio · Stockfish 19 搭載',
+    zh: 'SketchChess · Craftical Studio · Stockfish 19 驱动',
+    ko: 'SketchChess · Craftical Studio · Stockfish 19 기반',
+    es: 'SketchChess · Craftical Studio · con Stockfish 19',
   },
 
   // Home

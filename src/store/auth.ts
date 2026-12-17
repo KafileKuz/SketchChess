@@ -60,30 +60,77 @@ export async function continueAsGuest(displayName?: string): Promise<UserProfile
   return u
 }
 
+interface LocalAccount {
+  uid: string
+  name: string
+  email: string
+  password: string
+}
+
+const ACCOUNTS_KEY = 'sketch.accounts'
+const readAccounts = (): LocalAccount[] => {
+  try {
+    const v = localStorage.getItem(ACCOUNTS_KEY)
+    return v ? JSON.parse(v) : []
+  } catch {
+    return []
+  }
+}
+const writeAccounts = (list: LocalAccount[]) => localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list))
+
 export async function signUp(email: string, password: string, displayName: string): Promise<UserProfile> {
-  if (!firebaseConfig) throw new Error('ต้องตั้งค่า VITE_FIREBASE_CONFIG ก่อนจึงจะสมัครสมาชิกออนไลน์ได้ (ตอนนี้ใช้โหมด Guest ได้เลย)')
-  const clean = displayName.trim() || email.split('@')[0] || 'Player'
+  const cleanEmail = email.trim().toLowerCase()
+  const clean = displayName.trim() || cleanEmail.split('@')[0] || 'Player'
+  if (!firebaseConfig) {
+    if (password.length < 6) throw new Error('weak-password')
+    const accounts = readAccounts()
+    if (accounts.some((a) => a.email === cleanEmail)) throw new Error('email-already-in-use')
+    const acc: LocalAccount = { uid: 'acc-' + Math.random().toString(36).slice(2, 10), name: clean, email: cleanEmail, password }
+    writeAccounts([...accounts, acc])
+    const u: UserProfile = { uid: acc.uid, name: clean, isGuest: false, email: cleanEmail }
+    setUser(u)
+    return u
+  }
   const { auth, authMod, db, fs } = await getFirebase()
-  const cred = await authMod.createUserWithEmailAndPassword(auth, email.trim(), password)
+  const cred = await authMod.createUserWithEmailAndPassword(auth, cleanEmail, password)
   await authMod.updateProfile(cred.user, { displayName: clean }).catch(() => {})
-  await fs.setDoc(fs.doc(db, 'users', cred.user.uid), { name: clean, isGuest: false, email: email.trim() }, { merge: true }).catch(() => {})
-  const u: UserProfile = { uid: cred.user.uid, name: clean, isGuest: false, email: email.trim() }
+  await fs.setDoc(fs.doc(db, 'users', cred.user.uid), { name: clean, isGuest: false, email: cleanEmail }, { merge: true }).catch(() => {})
+  const u: UserProfile = { uid: cred.user.uid, name: clean, isGuest: false, email: cleanEmail }
   setUser(u)
   return u
 }
 
 export async function signIn(email: string, password: string): Promise<UserProfile> {
-  if (!firebaseConfig) throw new Error('ต้องตั้งค่า VITE_FIREBASE_CONFIG ก่อนจึงจะเข้าสู่ระบบออนไลน์ได้ (ตอนนี้ใช้โหมด Guest ได้เลย)')
+  const cleanEmail = email.trim().toLowerCase()
+  if (!firebaseConfig) {
+    const accounts = readAccounts()
+    const found = accounts.find((a) => a.email === cleanEmail && a.password === password)
+    if (!found) throw new Error('invalid-credential')
+    const u: UserProfile = { uid: found.uid, name: found.name, isGuest: false, email: found.email }
+    setUser(u)
+    return u
+  }
   const { auth, authMod } = await getFirebase()
-  const cred = await authMod.signInWithEmailAndPassword(auth, email.trim(), password)
+  const cred = await authMod.signInWithEmailAndPassword(auth, cleanEmail, password)
   const u: UserProfile = {
     uid: cred.user.uid,
-    name: cred.user.displayName || email.split('@')[0] || 'Player',
+    name: cred.user.displayName || cleanEmail.split('@')[0] || 'Player',
     isGuest: false,
-    email: cred.user.email || email.trim(),
+    email: cred.user.email || cleanEmail,
   }
   setUser(u)
   return u
+}
+
+export function updateUserName(name: string) {
+  if (!currentUser) return
+  const clean = name.trim().slice(0, 24)
+  if (!clean) return
+  if (!currentUser.isGuest) {
+    const accounts = readAccounts()
+    writeAccounts(accounts.map((a) => (a.uid === currentUser!.uid ? { ...a, name: clean } : a)))
+  }
+  setUser({ ...currentUser, name: clean })
 }
 
 export async function logOut(): Promise<void> {
@@ -91,6 +138,22 @@ export async function logOut(): Promise<void> {
     const { auth, authMod } = await getFirebase().catch(() => ({ auth: null, authMod: null }))
     if (auth && authMod) await authMod.signOut(auth).catch(() => {})
   }
+  // Clear transient founder/persona session flags so they never leak to another user or guest
+  try {
+    const rawB = localStorage.getItem('sketch.badges')
+    if (rawB) {
+      const b = JSON.parse(rawB)
+      if (b.title === 'DEV') b.title = null
+      b.personaMode = 'off'
+      localStorage.setItem('sketch.badges', JSON.stringify(b))
+    }
+    const rawF = localStorage.getItem('sketch.founder')
+    if (rawF) {
+      const f = JSON.parse(rawF)
+      f.kuzActive = false
+      localStorage.setItem('sketch.founder', JSON.stringify(f))
+    }
+  } catch { /* ignore */ }
   setUser(null)
 }
 
@@ -101,5 +164,5 @@ export function useAuth() {
     subs.add(f)
     return () => { subs.delete(f) }
   }, [])
-  return { user: currentUser, continueAsGuest, signUp, signIn, logOut }
+  return { user: currentUser, continueAsGuest, signUp, signIn, updateUserName, logOut }
 }

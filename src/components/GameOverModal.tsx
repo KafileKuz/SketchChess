@@ -12,6 +12,7 @@ interface Props {
   provisional?: boolean
   gamesPlayed?: number
   ratingDelta: number
+  kuzSlayerBanner?: boolean
   classes: (MoveClass | undefined)[]
   onAnalyze: () => void
   onRematch: () => void
@@ -23,7 +24,7 @@ const HIGHLIGHTS: MoveClass[] = ['great', 'brilliant', 'best']
 
 export function GameOverModal({
   title, reason, coinsEarned, rating, provisional = false, gamesPlayed = 10,
-  ratingDelta, classes, onAnalyze, onRematch, onNewGame, onClose,
+  ratingDelta, kuzSlayerBanner = false, classes, onAnalyze, onRematch, onNewGame, onClose,
 }: Props) {
   const { t, lang } = useLang()
   const isTh = lang === 'th'
@@ -56,6 +57,18 @@ export function GameOverModal({
               <b>{tier.code}</b> {isTh ? tier.nameTh : tier.nameEn}
             </span>
           </div>
+
+          {kuzSlayerBanner && (
+            <div className="preview-bar prismatic-card" style={{ margin: '8px 0', padding: '8px 12px', textAlign: 'left' }}>
+              <div>
+                <span className="title-badge prismatic-pill" style={{ marginRight: 6 }}>KUZ SLAYER</span>
+                <b>{isTh ? 'คุณโค่นบอส Kuz สำเร็จ!' : 'You Defeated Boss Kuz!'}</b>
+                <div style={{ fontSize: '.78rem' }}>
+                  {isTh ? 'ปลดล็อก Lifetime Premium ฟรี + กรอบ Prismatic + 1,000 เหรียญหมึก!' : 'Unlocked Lifetime Premium + Prismatic Frame + 1,000 Ink Coins!'}
+                </div>
+              </div>
+            </div>
+          )}
 
           {provisional && (
             <div className="go-calib">

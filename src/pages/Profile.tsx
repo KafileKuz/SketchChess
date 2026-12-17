@@ -1,35 +1,69 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useAuth } from '../store/auth'
 import { SHOP_ITEMS, useShop } from '../store/shop'
 import { usePaperShop } from '../effects/paperBridge'
 import { useElo } from '../store/elo'
-import { PROFILE_FRAMES, resolveDisplayIdentity, TITLE_META, useBadges, type FrameId, type PersonaMode, type TitleCode } from '../store/badges'
+import { PROFILE_FRAMES, resolveDisplayIdentity, TITLE_META, useBadges, type FrameId, type TitleCode } from '../store/badges'
+import { useSocial } from '../store/social'
+import { useFounder } from '../store/founder'
+import { useAntiCheat } from '../store/anticheat'
 import { settings } from '../game/useBoardGame'
+import { ChatPanel } from '../components/ChatPanel'
 import { showToast } from '../components/Toast'
-import { playBuy, playEquip, playError } from '../game/sound'
+import { playBuy, playEquip, playError, playWelcome } from '../game/sound'
 import { useLang } from '../i18n'
 import { go } from '../router'
-import { BoltIcon, CheckIcon, CoinIcon, CrownIcon, GhostIcon, ItemIcon, RefreshIcon, SparkIcon, TrophyIcon, UserIcon } from '../components/Icons'
+import { BoltIcon, CheckIcon, CoinIcon, CopyIcon, CrownIcon, GhostIcon, ItemIcon, SparkIcon, TrophyIcon, UserIcon } from '../components/Icons'
 
-const TITLES: (TitleCode | null)[] = [null, 'DEV', 'CT', 'NM', 'FM', 'IM', 'GM']
+const COUNTRIES = ['TH', 'US', 'GB', 'JP', 'KR', 'DE', 'FR', 'CA', 'SG', 'BR']
 
 export default function Profile() {
-  const { user, logOut, continueAsGuest } = useAuth()
+  const { user, logOut, continueAsGuest, updateUserName } = useAuth()
   const { coins, finisher, captureFx, moveFx, owned } = useShop()
   const paper = usePaperShop()
   const elo = useElo()
   const badges = useBadges()
+  const social = useSocial()
+  const founder = useFounder(user)
+  const ac = useAntiCheat()
   const { lang, t } = useLang()
   const isTh = lang === 'th'
+
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [editing, setEditing] = useState(false)
+  const [editName, setEditName] = useState(user?.name || '')
+  const [bio, setBio] = useState(social.profile.bio)
+  const [country, setCountry] = useState(social.profile.country)
+  const [favOpening, setFavOpening] = useState(social.profile.favoriteOpening)
+
+  const [friendInput, setFriendInput] = useState('')
+  const [activeDm, setActiveDm] = useState<string | null>(social.friends[0]?.name ?? null)
+  const [founderKey, setFounderKey] = useState('')
   const [roomCode, setRoomCode] = useState('')
   const pzRating = settings.get('pzRating', 1200)
 
   const itemName = (id: string) => SHOP_ITEMS.find((x) => x.id === id)?.name[isTh ? 'th' : 'en'] ?? id
 
-  const joinRoom = (e: React.FormEvent) => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    if (!f) return
+    try {
+      await social.uploadAvatar(f)
+      playEquip()
+      showToast(isTh ? 'อัปเดตรูปโปรไฟล์เรียบร้อย!' : 'Profile photo updated!')
+    } catch {
+      playError()
+      showToast(isTh ? 'อัปโหลดรูปไม่สำเร็จ' : 'Failed to load image')
+    }
+  }
+
+  const saveBio = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!roomCode.trim()) return
-    go('online', 'room=' + roomCode.trim().toUpperCase())
+    if (user && editName.trim()) updateUserName(editName)
+    social.updateProfile({ bio, country, favoriteOpening: favOpening })
+    setEditing(false)
+    playEquip()
+    showToast(isTh ? 'บันทึกข้อมูลโปรไฟล์แล้ว' : 'Profile saved!')
   }
 
   const handleFrame = (id: FrameId, name: string, price: number) => {
@@ -46,6 +80,45 @@ export default function Profile() {
     }
   }
 
+  const handleUnlockFounder = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!user || user.isGuest) {
+      playError()
+      showToast(isTh ? 'โหมด Guest ไม่สามารถยืนยันตัวตนผู้สร้างได้!' : 'Guest accounts cannot claim Founder status!')
+      return
+    }
+    if (founder.unlockFounder(founderKey)) {
+      setFounderKey('')
+      playWelcome()
+      showToast(isTh ? 'ยืนยันบัญชีผู้สร้าง (Kafile Incognito) สำเร็จ! กด Unleash Kuz ได้ในแมตช์' : 'Founder verified (Kafile incognito). Trigger "Unleash Kuz" in any match!')
+    } else {
+      playError()
+      showToast(isTh ? 'รหัสยืนยันไม่ถูกต้อง' : 'Invalid Founder Verification Key')
+    }
+  }
+
+  const handleAddFriend = (e: React.FormEvent) => {
+    e.preventDefault()
+    const added = social.addFriend(friendInput)
+    if (added) {
+      setFriendInput('')
+      setActiveDm(added.name)
+      playEquip()
+      showToast(isTh ? `เพิ่ม ${added.name} เป็นเพื่อนแล้ว` : `Added ${added.name} as friend`)
+    } else {
+      playError()
+      showToast(isTh ? 'กรุณากรอกชื่อผู้ใช้หรือมีเพื่อนคนนี้อยู่แล้ว' : 'Enter a new username or friend code')
+    }
+  }
+
+  const activePersona = founder.kuzActive ? 'kuz' : badges.personaMode
+  const displayId = resolveDisplayIdentity(user ? user.name : 'Guest Sketcher', elo.rating, elo.formatted, activePersona)
+  const effectiveTitle: TitleCode | null = founder.kuzActive
+    ? 'DEV'
+    : (badges.title === 'DEV' ? null : (founder.kuzSlayerUnlocked ? 'SLAYER' : badges.title))
+  const titleMeta = effectiveTitle ? TITLE_META[effectiveTitle] : null
+  const activeFrame: FrameId = founder.kuzActive ? 'prismatic_crown' : badges.equippedFrame
+
   const pts = elo.history.map((h) => h.rating)
   const minR = pts.length ? Math.min(100, ...pts) : 800
   const maxR = pts.length ? Math.max(1200, ...pts) : 1400
@@ -58,52 +131,68 @@ export default function Profile() {
     })
     .join(' ')
 
-  const titleMeta = badges.title ? TITLE_META[badges.title] : null
-  const displayId = resolveDisplayIdentity(user ? user.name : 'Guest Sketcher', elo.rating, elo.formatted, badges.personaMode)
-
-  const switchPersona = (mode: PersonaMode) => {
-    badges.setPersonaMode(mode)
-    playEquip()
-    if (mode === 'kafile') showToast(isTh ? 'สลับเป็น Kafile — 300 Elo (บัญชีหลัก 2 ปี 😂)' : 'Switched to Kafile — 300 Elo (2-Year Main!)')
-    else if (mode === 'kuz') showToast(isTh ? `สลับเป็น Kuz — ${elo.formatted} Elo จริง` : `Switched to Kuz — ${elo.formatted} Real Elo`)
-    else showToast(isTh ? 'กลับเป็นชื่อบัญชีปกติแล้ว' : 'Returned to standard account name')
-  }
-
   return (
     <div className="page">
-      <div className="shop-head">
-        <div className="auth-profile" style={{ padding: '16px 20px', position: 'relative' }}>
-          <div className="tape" />
-          <div className={`avatar-frame lg frame-${badges.equippedFrame}`}>
-            {user?.isGuest ? <GhostIcon size={36} /> : <UserIcon size={36} />}
-          </div>
+      {ac.pendingRefunds.map((ref) => (
+        <div key={ref.id} className="preview-bar refund-banner" style={{ marginBottom: 14 }}>
           <div>
+            <b><SparkIcon size={15} /> {isTh ? 'คืนคะแนนจาก Anti-Cheat' : 'Anti-Cheat Elo Refund'}</b> — +{ref.points} Elo ({ref.cheaterName})
+          </div>
+          <button style={{ flex: 'none' }} onClick={() => ac.dismissRefund(ref.id)}>{isTh ? 'ปิด' : 'Dismiss'}</button>
+        </div>
+      ))}
+
+      <div className="shop-head">
+        <div className="auth-profile" style={{ padding: '16px 20px', position: 'relative', flex: 1, minWidth: 290 }}>
+          <div className="tape" />
+          <input ref={fileInput} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleAvatarUpload} />
+          <div
+            className={`avatar-frame lg frame-${activeFrame}`}
+            style={{ cursor: 'pointer' }}
+            title={isTh ? 'คลิกเพื่อเปลี่ยนรูปโปรไฟล์' : 'Click to upload profile photo'}
+            onClick={() => fileInput.current?.click()}
+          >
+            {social.profile.avatarDataUrl ? (
+              <img src={social.profile.avatarDataUrl} alt="Avatar" className="avatar-img" />
+            ) : user?.isGuest ? (
+              <GhostIcon size={36} />
+            ) : (
+              <UserIcon size={36} />
+            )}
+          </div>
+          <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               {titleMeta && (
-                <span className="title-badge" style={{ color: titleMeta.color, background: titleMeta.bg, borderColor: titleMeta.color }}>
+                <span className={`title-badge ${titleMeta.code === 'SLAYER' ? 'prismatic-pill' : ''}`} style={{ color: titleMeta.color, background: titleMeta.bg, borderColor: titleMeta.color }}>
                   {titleMeta.code}
                 </span>
               )}
               <h2 className="hand" style={{ margin: 0, fontSize: '2.2rem' }}>{displayId.name}</h2>
-              {displayId.tagEn && (
-                <span className="tag rare">{isTh ? displayId.tagTh : displayId.tagEn}</span>
-              )}
+              <span className="tag common">[{social.profile.country}]</span>
               <span className={`rank-badge ${elo.tier.isHighElo ? 'high-elo-glow' : ''}`} style={{ color: elo.tier.color, background: elo.tier.bg, borderColor: elo.tier.color }}>
                 <b>{elo.tier.code}</b> {isTh ? elo.tier.nameTh : elo.tier.nameEn}
               </span>
-              {badges.fairPlayVerified && (
-                <span className="fair-badge">
-                  <CheckIcon size={12} /> {isTh ? 'Fair-Play Verified' : 'Fair-Play Verified'}
-                </span>
+              {founder.lifetimePremium && (
+                <span className="title-badge prismatic-pill">LIFETIME PREMIUM</span>
               )}
             </div>
-            <div className="shop-cat" style={{ marginTop: 4 }}>
-              {user ? (user.isGuest ? t('auth_guest_badge') : user.email) + ` · UID: ${user.uid.slice(0, 8)}` : (isTh ? 'บัญชีท้องถิ่น (ยังไม่ล็อกอิน)' : 'Local Profile (Not signed in)')}
+            <p style={{ margin: '4px 0', fontSize: '.88rem', opacity: .82 }}>{social.profile.bio}</p>
+            <div className="shop-cat">
+              {isTh ? 'เปิดหมากถนัด:' : 'Favorite Opening:'} <b>{social.profile.favoriteOpening}</b> · Friend Code: <b>#{social.profile.friendCode}</b>
+              {' · '}{user ? (user.isGuest ? t('auth_guest_badge') : user.email) : (isTh ? 'บัญชีท้องถิ่น' : 'Local Profile')}
             </div>
           </div>
         </div>
+
         <div className="row" style={{ flex: 'none' }}>
-          <button onClick={() => go('leaderboard')}><TrophyIcon size={15} /> {isTh ? 'อันดับเซิร์ฟเวอร์' : 'Leaderboard'}</button>
+          <button onClick={() => fileInput.current?.click()}>{isTh ? 'อัปโหลดรูป' : 'Upload Photo'}</button>
+          {social.profile.avatarDataUrl && (
+            <button onClick={() => social.updateProfile({ avatarDataUrl: null })}>{isTh ? 'ลบรูป' : 'Remove Photo'}</button>
+          )}
+          <button onClick={() => { setEditName(user?.name || ''); setEditing((v) => !v) }}>
+            {isTh ? 'แก้ไขโปรไฟล์' : 'Edit Profile'}
+          </button>
+          <button onClick={() => go('leaderboard')}><TrophyIcon size={15} /> {t('nav_leaderboard')}</button>
           {user ? (
             <button onClick={() => logOut().then(() => go('home'))}>{t('auth_signout')}</button>
           ) : (
@@ -115,73 +204,57 @@ export default function Profile() {
         </div>
       </div>
 
+      {editing && (
+        <form className="shop-card" style={{ marginBottom: 16 }} onSubmit={saveBio}>
+          <b>{isTh ? 'แก้ไขข้อมูลโปรไฟล์' : 'Edit Profile Details'}</b>
+          <div className="row">
+            {user && (
+              <label style={{ flex: 1 }}>
+                {isTh ? 'ชื่อแสดงผล' : 'Display Name'}
+                <input value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={24} />
+              </label>
+            )}
+            <label style={{ flex: 'none', minWidth: 110 }}>
+              {isTh ? 'ประเทศ' : 'Country'}
+              <select value={country} onChange={(e) => setCountry(e.target.value)}>
+                {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <label style={{ flex: 1 }}>
+              {isTh ? 'สูตรเปิดหมากที่ชอบ' : 'Favorite Opening'}
+              <input value={favOpening} onChange={(e) => setFavOpening(e.target.value)} maxLength={40} />
+            </label>
+          </div>
+          <label>
+            {isTh ? 'แนะนำตัว (Bio)' : 'Bio'}
+            <input value={bio} onChange={(e) => setBio(e.target.value)} maxLength={120} />
+          </label>
+          <div className="row">
+            <button className="on" type="submit">{isTh ? 'บันทึก' : 'Save Changes'}</button>
+            <button type="button" onClick={() => setEditing(false)}>{isTh ? 'ยกเลิก' : 'Cancel'}</button>
+          </div>
+        </form>
+      )}
+
       <div className="stats" style={{ marginBottom: 16 }}>
         <div><b><BoltIcon size={18} /> {displayId.formatted}</b>{t('pz_rating')} ({elo.wins}W / {elo.draws}D / {elo.losses}L)</div>
         <div><b>{pzRating}</b>Puzzle {t('pz_rating')} (Peak Elo: {elo.peakRating})</div>
         <div><b><CoinIcon size={18} /> {coins}</b>{t('ink_coins')}</div>
       </div>
 
-      {/* Founder Persona Switcher: Kafile (300 Meme Elo) <-> Kuz (Real Elo) */}
-      <div className="preview-bar" style={{ marginBottom: 16 }}>
-        <div>
-          <b><RefreshIcon size={15} /> {isTh ? 'สลับชื่อ & Elo ปลอม/จริง (Kafile 300 ↔ Kuz)' : 'Founder Persona Toggle (Kafile 300 ↔ Kuz Real Elo)'}</b>
-          <div style={{ fontSize: '.82rem', opacity: .78 }}>
-            {isTh
-              ? 'บัญชีหลักเล่นมา 2 ปีอยู่ที่ 300 (Kafile) vs บัญชีใหม่ไต่ Elo จริง (Kuz) — ใช้ป้าย DEV แทน GM'
-              : '2-Year Main Meme Account (Kafile · 300 Elo) vs Fresh Real-Elo Account (Kuz) — paired with DEV badge'}
-          </div>
-        </div>
-        <div className="row" style={{ flex: 'none' }}>
-          <button className={badges.personaMode === 'kafile' ? 'on' : ''} onClick={() => switchPersona('kafile')}>
-            Kafile (300)
-          </button>
-          <button className={badges.personaMode === 'kuz' ? 'on' : ''} onClick={() => switchPersona('kuz')}>
-            Kuz ({elo.formatted})
-          </button>
-          <button className={badges.personaMode === 'off' ? 'on' : ''} onClick={() => switchPersona('off')}>
-            {isTh ? 'ปกติ' : 'Default'}
-          </button>
-        </div>
-      </div>
-
-      {/* Title Badges & Profile Frames Showcase */}
+      {/* Profile Frames Gallery */}
       <div className="shop-card" style={{ marginBottom: 16, position: 'relative' }}>
         <div className="tape r" />
-        <b><CrownIcon size={16} /> {isTh ? 'กรอบโปรไฟล์ & ป้ายตำแหน่ง (Profile Frames & Titles)' : 'Profile Frames & Server Title Badges'}</b>
-        <p style={{ marginBottom: 8 }}>
-          {isTh
-            ? 'เลือกกรอบโปรไฟล์สุดยูนีก และทดลองป้ายตำแหน่งระดับมาสเตอร์ (GM, IM, FM, NM) หรือป้ายครีเอเตอร์ (CT)'
-            : 'Equip sketchbook profile frames and preview official server title badges (GM, IM, FM, NM, CT Creator).'}
-        </p>
-        <div className="row" style={{ marginBottom: 10 }}>
-          {TITLES.map((code) => {
-            const tm = code ? TITLE_META[code] : null
-            const active = badges.title === code
-            return (
-              <button
-                key={code || 'none'}
-                className={active ? 'on' : ''}
-                style={{ flex: 'none', padding: '5px 12px', fontSize: '.84rem' }}
-                onClick={() => {
-                  badges.setTitleBadge(code)
-                  playEquip()
-                  showToast(tm ? `Badge: ${tm.code} (${tm.label[isTh ? 'th' : 'en']})` : (isTh ? 'นำป้ายออกแล้ว' : 'Title badge cleared'))
-                }}
-              >
-                {tm ? `${tm.code} · ${tm.label[isTh ? 'th' : 'en']}` : (isTh ? 'ไม่ใส่ป้าย' : 'No Title')}
-              </button>
-            )
-          })}
-        </div>
+        <b><CrownIcon size={16} /> {isTh ? 'กรอบโปรไฟล์ (Profile Frames)' : 'Profile Frames'}</b>
         <div className="frame-grid">
-          {PROFILE_FRAMES.map((fr) => {
+          {PROFILE_FRAMES.filter((fr) => !fr.secret || badges.ownedFrames.includes(fr.id)).map((fr) => {
             const isOwned = badges.ownedFrames.includes(fr.id)
-            const eq = badges.equippedFrame === fr.id
+            const eq = activeFrame === fr.id
             const name = fr.name[isTh ? 'th' : 'en']
             return (
               <div key={fr.id} className={`frame-item ${eq ? 'equipped' : ''}`}>
                 <div className={`avatar-frame md frame-${fr.id}`}>
-                  <UserIcon size={24} />
+                  {social.profile.avatarDataUrl ? <img src={social.profile.avatarDataUrl} alt="" className="avatar-img" /> : <UserIcon size={24} />}
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -206,31 +279,59 @@ export default function Profile() {
         </div>
       </div>
 
-      <div className="online-lobby" style={{ maxWidth: '100%' }}>
+      {/* Friends & Direct Chat */}
+      <div className="online-lobby" style={{ maxWidth: '100%', marginBottom: 16 }}>
         <div className="shop-card" style={{ position: 'relative' }}>
           <div className="tape" />
-          <b>{isTh ? 'ระบบวัดระดับ Elo (10 เกมแรก) & แรงก์ High Elo' : '10-Game Elo Calibration & High-Elo Ladder'}</b>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <b>{isTh ? `เพื่อน (${social.friends.length})` : `Friends (${social.friends.length})`}</b>
+            <button style={{ flex: 'none', padding: '3px 9px', fontSize: '.76rem' }} onClick={() => { navigator.clipboard.writeText(social.profile.friendCode); showToast('Copied #' + social.profile.friendCode) }}>
+              <CopyIcon size={12} /> #{social.profile.friendCode}
+            </button>
+          </div>
+          <form className="row" onSubmit={handleAddFriend}>
+            <input value={friendInput} onChange={(e) => setFriendInput(e.target.value)} placeholder={isTh ? 'เพิ่มชื่อเพื่อน หรือรหัส SK-XXXX' : 'Add friend name or #SK-XXXX'} maxLength={24} />
+            <button className="on" type="submit" style={{ flex: 'none' }}>{isTh ? '+ เพิ่ม' : '+ Add'}</button>
+          </form>
+          <div className="friends-list">
+            {social.friends.map((fr) => (
+              <div key={fr.id} className={`friend-row ${activeDm === fr.name ? 'on' : ''}`}>
+                <span className={`dot ${fr.status}`} />
+                <div style={{ flex: 1 }}>
+                  {fr.title && <span className="title-badge" style={{ marginRight: 5, ...TITLE_META[fr.title] }}>{fr.title}</span>}
+                  <b>{fr.name}</b> <small style={{ opacity: .6 }}>({fr.elo})</small>
+                </div>
+                <button style={{ flex: 'none', padding: '3px 8px', fontSize: '.76rem' }} onClick={() => setActiveDm(fr.name)}>
+                  {isTh ? 'แชต' : 'Chat'}
+                </button>
+                <button style={{ flex: 'none', padding: '3px 8px', fontSize: '.76rem' }} onClick={() => go('online')}>
+                  {isTh ? 'ท้าเล่น' : 'Play'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="shop-card">
+          <ChatPanel
+            channelId={`dm-${activeDm || 'lobby'}`}
+            title={activeDm ? (isTh ? `แชตกับ ${activeDm}` : `Direct Chat · ${activeDm}`) : 'Chat'}
+            compact
+          />
+        </div>
+      </div>
+
+      <div className="online-lobby" style={{ maxWidth: '100%' }}>
+        <div className="shop-card">
+          <b>{isTh ? 'สถิติ Elo & ประวัติย้อนหลัง' : 'Elo Calibration & Progress'}</b>
           {elo.provisional ? (
             <>
-              <p>
-                {isTh
-                  ? `เล่นครบ 10 เกมเพื่อยืนยันแรงก์ (ตอนนี้ ${elo.gamesPlayed}/10) — เล่นแม่นขึ้นไว พลาดบ่อยแพ้รวดอาจตกลงไปถึง 100`
-                  : `Placement in progress (${elo.gamesPlayed}/10 games). Strong wins climb fast; heavy blunders + losses drop toward 100.`}
-              </p>
+              <p>{isTh ? `วัดระดับ ${elo.gamesPlayed}/10 เกม (เริ่มจาก 1000?)` : `Placement in progress (${elo.gamesPlayed}/10 games).`}</p>
               <div className="progress"><div style={{ width: `${Math.min(10, elo.gamesPlayed) * 10}%` }} /></div>
             </>
           ) : (
-            <p>
-              {isTh
-                ? 'ผ่านการวัดระดับแล้ว! ระบบปรับขึ้น-ลง ±8 ถึง ±10 ต่อเกมอย่างสมดุลตามผลลัพธ์และความแม่นยำ'
-                : 'Calibrated! Ratings now adjust steadily by ±8 to ±10 points per match based on result & accuracy.'}
-            </p>
+            <p>{isTh ? `ผ่าน 10 เกมวัดระดับแล้ว · ระดับปัจจุบัน: ${elo.tier.code} (${elo.tier.nameEn})` : `Calibrated · Current Class: ${elo.tier.code} (${elo.tier.nameEn})`}</p>
           )}
-          <div className="high-elo-tiers">
-            <span className="rank-badge" style={{ color: '#a85f10', background: '#faeccf', borderColor: '#a85f10' }}>MS 1800+</span>
-            <span className="rank-badge" style={{ color: '#c0452f', background: '#fae0db', borderColor: '#c0452f' }}>GIM 2100+</span>
-            <span className="rank-badge high-elo-glow" style={{ color: '#9c7008', background: '#fdf2c5', borderColor: '#9c7008' }}><CrownIcon size={12} /> LL 2400+</span>
-          </div>
           {pts.length >= 2 && (
             <svg viewBox="0 0 280 70" style={{ width: '100%', height: 66, background: 'var(--paper)', borderRadius: 8, border: '1.5px solid var(--ink)' }}>
               <polyline fill="none" stroke="var(--accent)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" points={polyline} />
@@ -238,19 +339,8 @@ export default function Profile() {
           )}
         </div>
 
-        <div className="shop-card" style={{ position: 'relative' }}>
-          <div className="tape r" />
-          <b>{isTh ? 'เข้าห้องเพื่อนด้วยรหัส (เล่นที่โรงเรียน / กับเพื่อน)' : 'Join Friend by Room Code'}</b>
-          <p>{isTh ? 'กรอกรหัส 6 หลักจากเพื่อนเพื่อเข้ากระดานเดียวกันทันที หรือไปสร้างห้องใหม่' : 'Enter a 6-character code shared by a friend (even as Guest) to play immediately.'}</p>
-          <form className="row" onSubmit={joinRoom}>
-            <input value={roomCode} onChange={(e) => setRoomCode(e.target.value.toUpperCase())} placeholder="A7K2PQ" maxLength={8} />
-            <button className="on" type="submit">{t('on_enter')}</button>
-          </form>
-          <button style={{ marginTop: 6 }} onClick={() => go('online')}>+ {t('on_create')}</button>
-        </div>
-
         <div className="shop-card">
-          <b><SparkIcon size={15} /> {isTh ? 'ชุดเอฟเฟกต์ส่วนตัวของคุณ (เห็นเฉพาะฝั่งคุณเดิน)' : 'Your Personal Move Effects'} ({owned.length + paper.owned.length})</b>
+          <b><SparkIcon size={15} /> {isTh ? 'เอฟเฟกต์ส่วนตัวของคุณ' : 'Personal Move & Finisher Effects'} ({owned.length + paper.owned.length})</b>
           <div className="equipped-list">
             <div><ItemIcon id={finisher} size={18} /> <b>Cutscene:</b> {itemName(finisher)}</div>
             <div><ItemIcon id={captureFx} size={18} /> <b>SVG Capture:</b> {itemName(captureFx)}</div>
@@ -259,6 +349,40 @@ export default function Profile() {
           </div>
           <button onClick={() => go('shop')}>{t('nav_shop')} →</button>
         </div>
+
+        <div className="shop-card">
+          <b>{isTh ? 'เข้าห้องเพื่อนด้วยรหัส' : 'Join Friend by Room Code'}</b>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); if (roomCode.trim()) go('online', 'room=' + roomCode.trim().toUpperCase()) }}>
+            <input value={roomCode} onChange={(e) => setRoomCode(e.target.value.toUpperCase())} placeholder="A7K2PQ" maxLength={8} />
+            <button className="on" type="submit">{t('on_enter')}</button>
+          </form>
+          <button style={{ marginTop: 6 }} onClick={() => go('online')}>+ {t('on_create')}</button>
+        </div>
+
+        {/* Non-Guest Verified Founder Vault (invisible to Guest accounts!) */}
+        {user && !user.isGuest && (
+          <div className="shop-card">
+            <b><CrownIcon size={15} /> Craftical Studio · Account Verification</b>
+            {founder.verified ? (
+              <>
+                <p style={{ color: '#3f7d4e', fontWeight: 600 }}>
+                  {isTh
+                    ? 'ยืนยันบัญชีผู้สร้างสำเร็จ (สถานะปกติ: ซ่อนตัวตนแบบผู้เล่นทั่วไป) — สามารถกด "Unleash Kuz" ในแมตช์เพื่อปลดปล่อยร่าง Kuz + Prismatic VFX และใช้ระบบจับคู่ท็อปเซิร์ฟเวอร์ได้'
+                    : 'Verified Founder (Incognito by default). Trigger "Unleash Kuz" inside any match to transform with Prismatic VFX, or queue Top-Server lobbies in Online.'}
+                </p>
+                <label>
+                  <input type="checkbox" checked={founder.adminTopQueue} onChange={(e) => founder.setAdminTopQueue(e.target.checked)} />
+                  {isTh ? 'เปิด Admin Matchmaking (เข้าล็อบบี้ท็อปเซิร์ฟเวอร์ 2200+ ได้ตลอด)' : 'Enable Admin Top-Lobby Matchmaking (2200+ Tier Queue)'}
+                </label>
+              </>
+            ) : (
+              <form className="row" onSubmit={handleUnlockFounder}>
+                <input type="password" value={founderKey} onChange={(e) => setFounderKey(e.target.value)} placeholder="Founder Studio Key" />
+                <button className="on" type="submit" style={{ flex: 'none' }}>Verify</button>
+              </form>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

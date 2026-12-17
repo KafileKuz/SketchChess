@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Chess, type Move, type Square } from 'chess.js'
 import { Board } from '../components/Board'
 import { BADGE } from '../components/badges'
-import { getEngine, whiteCp, winPct, classify, moveAccuracy, type MoveClass } from '../engine/stockfish'
+import { getEngine, whiteCp, winPct, classify, isTrueSacrifice, moveAccuracy, type MoveClass } from '../engine/stockfish'
 import { extractPuzzlesFromAnalysis } from '../engine/puzzleMiner'
 import { matchOpening } from '../engine/openingBook'
 import { settings } from '../game/useBoardGame'
@@ -10,7 +10,6 @@ import type { PieceCode } from '../chess/pieces'
 import { useLang } from '../i18n'
 
 type Row = { mv: Move; cls: MoveClass; cpAfter: number; best: string; bestSan: string; pv: string; pvUci: string[]; acc: number }
-const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 
 const uciToSan = (fen: string, uci: string) => { try { return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san } catch { return uci } }
 const pvSan = (fen: string, pv: string[]) => { const c = new Chess(fen); const out: string[] = []; for (const u of pv.slice(0, 6)) { try { out.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san) } catch { break } } return out.join(' ') }
@@ -40,7 +39,7 @@ export default function Analysis() {
       if (tPos.isCheckmate()) ev.push({ cp: tPos.turn() === 'w' ? -10000 : 10000, best: '', second: null, pv: [] })
       else if (tPos.isGameOver()) ev.push({ cp: 0, best: '', second: null, pv: [] })
       else {
-        const r = await E.analyse(fens[i], { depth: 13, multipv: 2 })
+        const r = await E.analyse(fens[i], { depth: 14, multipv: 2 })
         ev.push({ cp: whiteCp(r, tPos.turn()), best: r.bestmove, second: r.lines[1] ? whiteCp(r.lines[1], tPos.turn()) : null, pv: r.pv })
       }
       setProgress((i + 1) / fens.length)
@@ -49,13 +48,14 @@ export default function Analysis() {
     const out: Row[] = mv.map((m, i) => {
       const b = ev[i], a = ev[i + 1], s = m.color === 'w' ? 1 : -1
       const after = new Chess(m.after)
-      const attackers = after.attackers(m.to, after.turn())
-      const sacrifice = attackers.length > 0 && (attackers.some((q) => VAL[after.get(q)!.type] < VAL[m.piece]) || after.attackers(m.to, m.color).length === 0) && VAL[m.piece] > (m.captured ? VAL[m.captured] : 0) + 1
+      const sacrifice = isTrueSacrifice(after, m)
       const isBest = b.best === m.from + m.to + (m.promotion ?? '')
-      const onlyMove = b.second != null && winPct(s * b.cp) - winPct(s * b.second) > 20
+      const secondGap = b.second != null ? winPct(s * b.cp) - winPct(s * b.second) : 0
+      const onlyMove = secondGap > 20
       const isBook = matchOpening(mv.slice(0, i + 1).map((x) => x.san)).isBook
+      const moveNumber = Math.floor(i / 2) + 1
       return {
-        mv: m, cls: classify({ before: b.cp, after: a.cp, mover: m.color, isBest, sacrifice, onlyMove, isBook }), cpAfter: a.cp,
+        mv: m, cls: classify({ before: b.cp, after: a.cp, mover: m.color, isBest, sacrifice, onlyMove, secondGap, moveNumber, isBook }), cpAfter: a.cp,
         best: b.best, bestSan: b.best ? uciToSan(m.before, b.best) : '', pv: pvSan(m.before, b.pv), pvUci: b.pv,
         acc: moveAccuracy(winPct(s * b.cp), winPct(s * a.cp)),
       }

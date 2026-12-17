@@ -83,15 +83,19 @@ export function formatElo(st: Pick<EloState, 'rating' | 'provisional'>): string 
 
 export function getRankTier(rating: number, provisional = false): RankTier {
   if (provisional && rating === 1000) {
-    return { code: 'CAL', nameEn: 'Calibrating (10 Games)', nameTh: 'กำลังวัดระดับ (10 เกม)', color: '#5b5650', bg: '#efe5cf', minElo: 100, isHighElo: false }
+    return { code: 'CAL', nameEn: 'Placement (10 Games)', nameTh: 'กำลังวัดระดับ (10 เกม)', color: '#5b5650', bg: '#efe5cf', minElo: 100, isHighElo: false }
   }
-  if (rating < 600) return { code: 'SN', nameEn: 'Sketch Novice', nameTh: 'นักสเก็ตช์มือใหม่', color: '#6e655c', bg: '#ebe4d6', minElo: 100, isHighElo: false }
-  if (rating < 1000) return { code: 'IA', nameEn: 'Ink Apprentice', nameTh: 'ศิษย์พู่กัน', color: '#466a38', bg: '#e3edd9', minElo: 600, isHighElo: false }
-  if (rating < 1400) return { code: 'CD', nameEn: 'Club Draftsman', nameTh: 'นักร่างระดับคลับ', color: '#2f5d9a', bg: '#dce7f5', minElo: 1000, isHighElo: false }
-  if (rating < 1800) return { code: 'TI', nameEn: 'Tactical Illustrator', nameTh: 'จอมยุทธ์แทคติก', color: '#7a3380', bg: '#efe0f2', minElo: 1400, isHighElo: false }
-  if (rating < 2100) return { code: 'MS', nameEn: 'Master Sketcher', nameTh: 'ปรมาจารย์ปากกาหมึก', color: '#a85f10', bg: '#faeccf', minElo: 1800, isHighElo: true }
-  if (rating < 2400) return { code: 'GIM', nameEn: 'Grand Inkmaster', nameTh: 'แกรนด์มาสเตอร์น้ำหมึก', color: '#c0452f', bg: '#fae0db', minElo: 2100, isHighElo: true }
-  return { code: 'LL', nameEn: 'Living Legend', nameTh: 'ตำนานแห่งสมุดสเก็ตช์', color: '#9c7008', bg: '#fdf2c5', minElo: 2400, isHighElo: true }
+  if (rating < 800) return { code: 'E', nameEn: 'Class E', nameTh: 'Class E (เริ่มต้น)', color: '#6e655c', bg: '#ebe4d6', minElo: 100, isHighElo: false }
+  if (rating < 1000) return { code: 'D', nameEn: 'Class D', nameTh: 'Class D', color: '#5a7d4f', bg: '#e3edd9', minElo: 800, isHighElo: false }
+  if (rating < 1200) return { code: 'C', nameEn: 'Class C', nameTh: 'Class C', color: '#3f7d4e', bg: '#dff0e4', minElo: 1000, isHighElo: false }
+  if (rating < 1400) return { code: 'B', nameEn: 'Class B', nameTh: 'Class B', color: '#2f8f8a', bg: '#dff3f1', minElo: 1200, isHighElo: false }
+  if (rating < 1600) return { code: 'A', nameEn: 'Class A', nameTh: 'Class A', color: '#2f5d9a', bg: '#dce7f5', minElo: 1400, isHighElo: false }
+  if (rating < 1800) return { code: 'EXP', nameEn: 'Expert', nameTh: 'Expert (ผู้เชี่ยวชาญ)', color: '#4e4c9a', bg: '#e5e5f6', minElo: 1600, isHighElo: false }
+  if (rating < 2000) return { code: 'CM', nameEn: 'Candidate Master', nameTh: 'Candidate Master (CM)', color: '#7a3380', bg: '#f2e0f5', minElo: 1800, isHighElo: true }
+  if (rating < 2200) return { code: 'NM', nameEn: 'National Master', nameTh: 'National Master (NM)', color: '#a85f10', bg: '#faeccf', minElo: 2000, isHighElo: true }
+  if (rating < 2300) return { code: 'FM', nameEn: 'FIDE Master', nameTh: 'FIDE Master (FM)', color: '#c45d12', bg: '#fdebd9', minElo: 2200, isHighElo: true }
+  if (rating < 2400) return { code: 'IM', nameEn: 'International Master', nameTh: 'International Master (IM)', color: '#c0452f', bg: '#fae0db', minElo: 2300, isHighElo: true }
+  return { code: 'GM', nameEn: 'Grandmaster', nameTh: 'Grandmaster (GM)', color: '#9c7008', bg: '#fdf2c5', minElo: 2400, isHighElo: true }
 }
 
 const GOOD_SET = new Set<MoveClass>(['brilliant', 'great', 'best', 'good', 'book'])
@@ -173,6 +177,23 @@ export function recordGameResult(params: {
 
   saveEloState(nextState)
   return { nextState, delta: actualDelta, accuracy, blunders }
+}
+
+export function refundElo(points: number): EloState {
+  const cur = getEloState()
+  const add = Math.max(1, Math.round(points))
+  const nextRating = Math.min(3000, cur.rating + add)
+  const nextState: EloState = {
+    ...cur,
+    rating: nextRating,
+    peakRating: Math.max(cur.peakRating, nextRating),
+    history: [
+      ...cur.history.slice(-29),
+      { ts: Date.now(), rating: nextRating, delta: add, result: 'win', opponentElo: cur.rating, accuracy: 100, blunders: 0, moves: 0 },
+    ],
+  }
+  saveEloState(nextState)
+  return nextState
 }
 
 export function resetCalibration() {

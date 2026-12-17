@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { spendCoins } from './shop'
 
-export type TitleCode = 'GM' | 'IM' | 'FM' | 'NM' | 'CM' | 'CT' | 'DEV'
+export type TitleCode = 'GM' | 'IM' | 'FM' | 'NM' | 'CM' | 'WGM' | 'WIM' | 'CT' | 'DEV' | 'SLAYER'
 export type PersonaMode = 'off' | 'kuz' | 'kafile'
 export type FrameId =
   | 'classic_ink'
@@ -10,6 +10,7 @@ export type FrameId =
   | 'blueprint_draft'
   | 'creator_aurora'
   | 'grandmaster_crown'
+  | 'prismatic_crown'
 
 export interface TitleMeta {
   code: TitleCode
@@ -23,51 +24,72 @@ export const TITLE_META: Record<TitleCode, TitleMeta> = {
   GM: {
     code: 'GM',
     label: { en: 'Grandmaster', th: 'แกรนด์มาสเตอร์ (GM)' },
-    desc: { en: 'Highest competitive chess title (2500+)', th: 'ตำแหน่งสูงสุดของการแข่งขันหมากรุกสากล' },
+    desc: { en: 'Highest FIDE competitive chess title (2400+)', th: 'ตำแหน่งสูงสุดของการแข่งขันหมากรุกสากล (2400+)' },
     color: '#c0452f',
     bg: '#fae0db',
   },
   IM: {
     code: 'IM',
     label: { en: 'International Master', th: 'อินเตอร์เนชันแนลมาสเตอร์ (IM)' },
-    desc: { en: 'Elite master title (2400+)', th: 'ปรมาจารย์ระดับนานาชาติ' },
+    desc: { en: 'Elite international master title (2300+)', th: 'ปรมาจารย์ระดับนานาชาติ (2300+)' },
     color: '#c45d12',
     bg: '#fdebd9',
+  },
+  WGM: {
+    code: 'WGM',
+    label: { en: 'Woman Grandmaster', th: 'แกรนด์มาสเตอร์หญิง (WGM)' },
+    desc: { en: 'FIDE Woman Grandmaster title', th: 'ตำแหน่งแกรนด์มาสเตอร์หญิงระดับโลก' },
+    color: '#b03060',
+    bg: '#fbe3ee',
+  },
+  WIM: {
+    code: 'WIM',
+    label: { en: 'Woman International Master', th: 'มาสเตอร์นานาชาติหญิง (WIM)' },
+    desc: { en: 'FIDE Woman International Master title', th: 'ตำแหน่งมาสเตอร์นานาชาติหญิง' },
+    color: '#9b4d96',
+    bg: '#f4e6f3',
   },
   FM: {
     code: 'FM',
     label: { en: 'FIDE Master', th: 'ฟิเดมาสเตอร์ (FM)' },
-    desc: { en: 'Recognized titled competitor (2300+)', th: 'นักกีฬาระดับฟิเดมาสเตอร์' },
+    desc: { en: 'Recognized titled competitor (2200+)', th: 'นักกีฬาระดับฟิเดมาสเตอร์ (2200+)' },
     color: '#2f5d9a',
     bg: '#dce7f5',
   },
   NM: {
     code: 'NM',
     label: { en: 'National Master', th: 'มาสเตอร์ระดับประเทศ (NM)' },
-    desc: { en: 'Master class national competitor (2200+)', th: 'นักกีฬาระดับมาสเตอร์ประจำชาติ' },
+    desc: { en: 'Master class national competitor (2000+)', th: 'นักกีฬาระดับมาสเตอร์ประจำชาติ (2000+)' },
     color: '#3f7d4e',
     bg: '#e2f0e5',
   },
   CM: {
     code: 'CM',
     label: { en: 'Candidate Master', th: 'แคนดิเดตมาสเตอร์ (CM)' },
-    desc: { en: 'Candidate titled player (2000+)', th: 'นักหมากรุกที่ผ่านเกณฑ์ CM' },
+    desc: { en: 'Candidate titled player (1800+)', th: 'นักหมากรุกที่ผ่านเกณฑ์ CM (1800+)' },
     color: '#6b6ab0',
     bg: '#e8e8f7',
   },
   CT: {
     code: 'CT',
     label: { en: 'Creator', th: 'ครีเอเตอร์ (CT)' },
-    desc: { en: 'Official SketchChess content creator & streamer', th: 'ครีเอเตอร์และสตรีมเมอร์อย่างเป็นทางการ' },
+    desc: { en: 'Official Craftical Studio content creator & Live Chess host', th: 'ครีเอเตอร์และผู้ไลฟ์สตรีมอย่างเป็นทางการ' },
     color: '#7a3380',
     bg: '#f2e0f5',
   },
   DEV: {
     code: 'DEV',
     label: { en: 'Founder / Dev', th: 'ผู้พัฒนา (DEV)' },
-    desc: { en: 'SketchChess creator & developer (not a chess GM!)', th: 'ผู้สร้างและพัฒนา SketchChess (ไม่ใช่ GM หมากรุก!)' },
+    desc: { en: 'Craftical Studio creator & developer', th: 'ผู้สร้างและพัฒนา Craftical Studio' },
     color: '#f2c94c',
     bg: '#2a2420',
+  },
+  SLAYER: {
+    code: 'SLAYER',
+    label: { en: 'Kuz Slayer', th: 'ผู้พิชิต Kuz (SLAYER)' },
+    desc: { en: 'Defeated the awakened Kuz boss in a real match — grants Lifetime Premium', th: 'ผู้เอาชนะร่างจริงของ Kuz สำเร็จ ได้รับพรีเมียมถาวร' },
+    color: '#ffffff',
+    bg: '#7a3380',
   },
 }
 
@@ -76,7 +98,8 @@ export interface ProfileFrame {
   name: { en: string; th: string }
   desc: { en: string; th: string }
   price: number
-  rarity: 'common' | 'rare' | 'epic' | 'legendary'
+  rarity: 'common' | 'rare' | 'epic' | 'legendary' | 'mythic'
+  secret?: boolean
 }
 
 export const PROFILE_FRAMES: ProfileFrame[] = [
@@ -122,13 +145,20 @@ export const PROFILE_FRAMES: ProfileFrame[] = [
     price: 300,
     rarity: 'legendary',
   },
+  {
+    id: 'prismatic_crown',
+    name: { en: 'Prismatic Horizon', th: 'กรอบปริซึมรุ้ง (ลับ)' },
+    desc: { en: 'Iridescent holographic frame — exclusive to Kuz & Kuz Slayers.', th: 'กรอบแสงปริซึมรุ้งพิเศษเฉพาะร่าง Kuz และผู้พิชิต Kuz' },
+    price: 0,
+    rarity: 'mythic',
+    secret: true,
+  },
 ]
 
 export interface LeaderboardEntry {
   id: string
   name: string
   title: TitleCode | null
-  fairPlay: boolean
   elo: number
   peak: number
   winRate: number
@@ -136,28 +166,28 @@ export interface LeaderboardEntry {
   frame: FrameId
   country: string
   isMe?: boolean
+  suspect?: boolean
 }
 
 export const SERVER_LEADERBOARD: LeaderboardEntry[] = [
-  { id: 'lb-1', name: 'NakamuraInk', title: 'GM', fairPlay: true, elo: 2890, peak: 2945, winRate: 78, games: 412, frame: 'grandmaster_crown', country: 'US' },
-  { id: 'lb-2', name: 'CarlsenSketch', title: 'GM', fairPlay: true, elo: 2865, peak: 2920, winRate: 76, games: 368, frame: 'grandmaster_crown', country: 'NO' },
-  { id: 'lb-3', name: 'GothamDraft', title: 'IM', fairPlay: true, elo: 2640, peak: 2690, winRate: 71, games: 520, frame: 'creator_aurora', country: 'US' },
-  { id: 'lb-4', name: 'GothamSubRook', title: 'CT', fairPlay: true, elo: 2495, peak: 2540, winRate: 68, games: 318, frame: 'creator_aurora', country: 'US' },
-  { id: 'lb-5', name: 'BotezCanvas', title: 'CT', fairPlay: true, elo: 2380, peak: 2430, winRate: 65, games: 295, frame: 'crimson_seal', country: 'CA' },
-  { id: 'lb-6', name: 'RosenQuill', title: 'IM', fairPlay: true, elo: 2510, peak: 2565, winRate: 69, games: 405, frame: 'blueprint_draft', country: 'US' },
-  { id: 'lb-7', name: 'SiamCheckmate', title: 'FM', fairPlay: true, elo: 2345, peak: 2390, winRate: 66, games: 244, frame: 'crimson_seal', country: 'TH' },
-  { id: 'lb-8', name: 'BanglamphuInk', title: 'NM', fairPlay: true, elo: 2215, peak: 2270, winRate: 63, games: 198, frame: 'sketch_tape', country: 'TH' },
-  { id: 'lb-9', name: 'ShogiCross', title: 'CM', fairPlay: true, elo: 2040, peak: 2110, winRate: 60, games: 176, frame: 'blueprint_draft', country: 'JP' },
-  { id: 'lb-10', name: 'SeoulTactician', title: null, fairPlay: true, elo: 1890, peak: 1940, winRate: 58, games: 154, frame: 'sketch_tape', country: 'KR' },
-  { id: 'lb-11', name: 'CleanHuman99', title: null, fairPlay: true, elo: 1560, peak: 1620, winRate: 54, games: 112, frame: 'classic_ink', country: 'GB' },
-  { id: 'lb-12', name: 'PencilOpening', title: null, fairPlay: true, elo: 1210, peak: 1265, winRate: 51, games: 64, frame: 'classic_ink', country: 'TH' },
+  { id: 'lb-1', name: 'NakamuraInk', title: 'GM', elo: 2890, peak: 2945, winRate: 78, games: 412, frame: 'grandmaster_crown', country: 'US' },
+  { id: 'lb-2', name: 'CarlsenSketch', title: 'GM', elo: 2865, peak: 2920, winRate: 76, games: 368, frame: 'grandmaster_crown', country: 'NO' },
+  { id: 'lb-3', name: 'GothamDraft', title: 'IM', elo: 2640, peak: 2690, winRate: 71, games: 520, frame: 'creator_aurora', country: 'US' },
+  { id: 'lb-4', name: 'GothamSubRook', title: 'CT', elo: 2495, peak: 2540, winRate: 68, games: 318, frame: 'creator_aurora', country: 'US' },
+  { id: 'lb-5', name: 'EngineGhost_X', title: null, elo: 2530, peak: 2530, winRate: 96, games: 34, frame: 'crimson_seal', country: 'XX', suspect: true },
+  { id: 'lb-6', name: 'RosenQuill', title: 'IM', elo: 2510, peak: 2565, winRate: 69, games: 405, frame: 'blueprint_draft', country: 'US' },
+  { id: 'lb-7', name: 'BotezCanvas', title: 'CT', elo: 2380, peak: 2430, winRate: 65, games: 295, frame: 'crimson_seal', country: 'CA' },
+  { id: 'lb-8', name: 'SiamCheckmate', title: 'FM', elo: 2345, peak: 2390, winRate: 66, games: 244, frame: 'crimson_seal', country: 'TH' },
+  { id: 'lb-9', name: 'BanglamphuInk', title: 'NM', elo: 2145, peak: 2195, winRate: 63, games: 198, frame: 'sketch_tape', country: 'TH' },
+  { id: 'lb-10', name: 'ShogiCross', title: 'CM', elo: 1940, peak: 2010, winRate: 60, games: 176, frame: 'blueprint_draft', country: 'JP' },
+  { id: 'lb-11', name: 'SeoulTactician', title: null, elo: 1680, peak: 1740, winRate: 58, games: 154, frame: 'sketch_tape', country: 'KR' },
+  { id: 'lb-12', name: 'PencilOpening', title: null, elo: 1210, peak: 1265, winRate: 51, games: 64, frame: 'classic_ink', country: 'TH' },
 ]
 
 export interface BadgesState {
   ownedFrames: FrameId[]
   equippedFrame: FrameId
   title: TitleCode | null
-  fairPlayVerified: boolean
   personaMode: PersonaMode
 }
 
@@ -169,7 +199,6 @@ const defaultBadges = (): BadgesState => ({
   ownedFrames: ['classic_ink'],
   equippedFrame: 'classic_ink',
   title: null,
-  fairPlayVerified: true,
   personaMode: 'off',
 })
 
@@ -184,7 +213,6 @@ export function getBadgesState(): BadgesState {
       ownedFrames: owned,
       equippedFrame: equipped,
       title: p.title ?? null,
-      fairPlayVerified: p.fairPlayVerified ?? true,
       personaMode: p.personaMode === 'kuz' || p.personaMode === 'kafile' ? p.personaMode : 'off',
     }
   } catch {
@@ -204,11 +232,20 @@ export function equipFrame(id: FrameId): boolean {
   return true
 }
 
+export function grantSecretFrame(id: FrameId) {
+  const st = getBadgesState()
+  saveBadges({
+    ...st,
+    ownedFrames: Array.from(new Set([...st.ownedFrames, id])),
+    equippedFrame: id,
+  })
+}
+
 export function buyFrame(id: FrameId): boolean {
   const st = getBadgesState()
   if (st.ownedFrames.includes(id)) return equipFrame(id)
   const frame = PROFILE_FRAMES.find((f) => f.id === id)
-  if (!frame) return false
+  if (!frame || frame.secret) return false
   if (!spendCoins(frame.price)) return false
   saveBadges({
     ...st,
@@ -225,15 +262,7 @@ export function setTitleBadge(title: TitleCode | null) {
 
 export function setPersonaMode(personaMode: PersonaMode) {
   const st = getBadgesState()
-  const title = personaMode !== 'off' && !st.title ? 'DEV' : st.title
-  saveBadges({ ...st, personaMode, title })
-}
-
-export function toggleFounderPersona(): PersonaMode {
-  const st = getBadgesState()
-  const next: PersonaMode = st.personaMode === 'kafile' ? 'kuz' : 'kafile'
-  setPersonaMode(next)
-  return next
+  saveBadges({ ...st, personaMode })
 }
 
 export function resolveDisplayIdentity(
@@ -243,10 +272,10 @@ export function resolveDisplayIdentity(
   personaMode: PersonaMode
 ) {
   if (personaMode === 'kafile') {
-    return { name: 'Kafile', elo: 300, formatted: '300', tagEn: '2-Yr Main (Meme Elo)', tagTh: 'บัญชีหลัก 2 ปี (Elo 300)' }
+    return { name: 'Kafile', elo: 300, formatted: '300', tagEn: 'Class E · 2-Yr Account', tagTh: 'บัญชีหลัก 2 ปี (300 Elo)' }
   }
   if (personaMode === 'kuz') {
-    return { name: 'Kuz', elo: realElo, formatted: realFormatted, tagEn: 'Fresh Account (Real Elo)', tagTh: 'บัญชีใหม่ (Elo จริง)' }
+    return { name: 'Kuz', elo: realElo, formatted: realFormatted, tagEn: 'True Form', tagTh: 'ร่างจริง Kuz' }
   }
   return { name: baseName, elo: realElo, formatted: realFormatted, tagEn: '', tagTh: '' }
 }
@@ -258,23 +287,24 @@ export function getRankedLeaderboard(me: {
   winRate: number
   games: number
   title: TitleCode | null
-  fairPlay: boolean
   frame: FrameId
+  country: string
+  bannedNames?: string[]
 }): (LeaderboardEntry & { rank: number })[] {
+  const banned = new Set((me.bannedNames ?? []).map((x) => x.toLowerCase()))
   const myEntry: LeaderboardEntry = {
     id: 'me',
     name: me.name || 'You',
     title: me.title,
-    fairPlay: me.fairPlay,
     elo: me.elo,
     peak: me.peak,
     winRate: me.winRate,
     games: me.games,
     frame: me.frame,
-    country: 'YOU',
+    country: me.country || 'TH',
     isMe: true,
   }
-  return [...SERVER_LEADERBOARD, myEntry]
+  return [...SERVER_LEADERBOARD.filter((x) => !banned.has(x.name.toLowerCase())), myEntry]
     .sort((a, b) => b.elo - a.elo)
     .map((entry, idx) => ({ ...entry, rank: idx + 1 }))
 }
@@ -290,8 +320,8 @@ export function useBadges() {
     ...st,
     equipFrame,
     buyFrame,
+    grantSecretFrame,
     setTitleBadge,
     setPersonaMode,
-    toggleFounderPersona,
   }
 }

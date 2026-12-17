@@ -4,14 +4,17 @@ import type { Square } from 'chess.js'
 import { Board } from '../components/Board'
 import { PromotionPicker } from '../components/PromotionPicker'
 import { GameOverModal } from '../components/GameOverModal'
+import { ChatPanel } from '../components/ChatPanel'
 import { useBoardGame, settings } from '../game/useBoardGame'
 import { getPaperLoadout } from '../effects/paperBridge'
 import { firebaseConfig, getFirebase, type FirebaseCtx } from '../online/firebase'
 import { useAuth } from '../store/auth'
+import { useFounder } from '../store/founder'
 import { addCoins } from '../store/shop'
 import { go } from '../router'
 import { useLang } from '../i18n'
-import { CopyIcon, FlagIcon, UserIcon } from '../components/Icons'
+import { showToast } from '../components/Toast'
+import { CopyIcon, CrownIcon, FlagIcon, UserIcon } from '../components/Icons'
 
 const code = () => Math.random().toString(36).slice(2, 8).toUpperCase()
 const TIMES = [
@@ -26,6 +29,7 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
   const G = useBoardGame()
   const { g } = G
   const { user, continueAsGuest } = useAuth()
+  const founder = useFounder(user)
   const [me, setMe] = useState<'w' | 'b' | 'spectator' | null>(null)
   const [data, setData] = useState<any>(null)
   const [err, setErr] = useState('')
@@ -117,7 +121,7 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
 
   const push = async (from: Square, to: Square, promotion?: string) => {
     if (!promotion && G.needsPromo(from, to)) { setPromo([from, to]); return true }
-    const mv = G.play({ from, to, promotion })
+    const mv = G.play({ from, to, promotion }, { isLocalPlayer: true, prismatic: founder.kuzActive })
     if (!mv || !fb.current || !room) return false
     const { doc, updateDoc } = fb.current.fs
     await updateDoc(doc(fb.current.db, 'rooms', room), {
@@ -158,6 +162,18 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
           <button onClick={() => go('local')}>{t('card_local_t')} →</button>
         </div>
       </div>
+
+      {founder.verified && (
+        <div className="shop-card" style={{ maxWidth: 680, marginTop: 14 }}>
+          <b><CrownIcon size={15} /> Admin Top-Server Matchmaking (Founder Override)</b>
+          <p>{lang === 'th' ? 'เข้าจับคู่กับผู้เล่นท็อปเซิร์ฟเวอร์ (2200+ GM/IM Lobby) ได้ทันทีแม้ใช้บัญชี Kafile 300 Elo' : 'Queue straight into 2200+ Top-Server Master lobbies even while incognito as 300 Elo.'}</p>
+          <div className="row">
+            <button className="on" onClick={() => { founder.setAdminTopQueue(true); showToast('Admin Top-Server Matchmaking Active · Queuing 2200+ Lobby!'); go('bot') }}>
+              {lang === 'th' ? 'จับคู่เข้าล็อบบี้ท็อปเซิร์ฟเวอร์ 2200+' : 'Queue 2200+ Top-Server Lobby →'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 
@@ -215,6 +231,7 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
           moveFxEvent={G.moveFxEvent}
           capFxEvent={G.capFxEvent}
           paperMoveEvent={G.paperMoveEvent}
+          prismatic={founder.kuzActive}
         />
         <div className="player"><UserIcon size={16} /> {bottomName}</div>
       </div>
@@ -246,6 +263,7 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
             return acc
           }, [])}
         </ol>
+        <ChatPanel channelId={`room-${room}`} title={lang === 'th' ? 'แชตในห้อง' : 'Match Chat'} compact />
         {err && <p className="auth-err">{err}</p>}
       </aside>
       {promo && <PromotionPicker color={g.turn()} onCancel={() => setPromo(null)} onPick={(p) => { const [f, t] = promo; setPromo(null); push(f, t, p) }} />}
