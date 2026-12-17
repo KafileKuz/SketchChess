@@ -110,7 +110,7 @@ export function Board(p: BoardProps) {
   const handled = useRef(false)
 
   useLayoutEffect(() => {
-    const ro = new ResizeObserver(([e]) => setSize(e.contentRect.width))
+    const ro = new ResizeObserver(([e]) => { if (e.contentRect.width > 0) setSize(e.contentRect.width) })
     ro.observe(ref.current!)
     return () => ro.disconnect()
   }, [])
