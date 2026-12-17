@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { spendCoins } from './shop'
 
-export type TitleCode = 'GM' | 'IM' | 'FM' | 'NM' | 'CM' | 'CT'
+export type TitleCode = 'GM' | 'IM' | 'FM' | 'NM' | 'CM' | 'CT' | 'DEV'
+export type PersonaMode = 'off' | 'kuz' | 'kafile'
 export type FrameId =
   | 'classic_ink'
   | 'sketch_tape'
@@ -60,6 +61,13 @@ export const TITLE_META: Record<TitleCode, TitleMeta> = {
     desc: { en: 'Official SketchChess content creator & streamer', th: 'ครีเอเตอร์และสตรีมเมอร์อย่างเป็นทางการ' },
     color: '#7a3380',
     bg: '#f2e0f5',
+  },
+  DEV: {
+    code: 'DEV',
+    label: { en: 'Founder / Dev', th: 'ผู้พัฒนา (DEV)' },
+    desc: { en: 'SketchChess creator & developer (not a chess GM!)', th: 'ผู้สร้างและพัฒนา SketchChess (ไม่ใช่ GM หมากรุก!)' },
+    color: '#f2c94c',
+    bg: '#2a2420',
   },
 }
 
@@ -150,6 +158,7 @@ export interface BadgesState {
   equippedFrame: FrameId
   title: TitleCode | null
   fairPlayVerified: boolean
+  personaMode: PersonaMode
 }
 
 const KEY = 'sketch.badges'
@@ -161,6 +170,7 @@ const defaultBadges = (): BadgesState => ({
   equippedFrame: 'classic_ink',
   title: null,
   fairPlayVerified: true,
+  personaMode: 'off',
 })
 
 export function getBadgesState(): BadgesState {
@@ -175,6 +185,7 @@ export function getBadgesState(): BadgesState {
       equippedFrame: equipped,
       title: p.title ?? null,
       fairPlayVerified: p.fairPlayVerified ?? true,
+      personaMode: p.personaMode === 'kuz' || p.personaMode === 'kafile' ? p.personaMode : 'off',
     }
   } catch {
     return defaultBadges()
@@ -210,6 +221,34 @@ export function buyFrame(id: FrameId): boolean {
 export function setTitleBadge(title: TitleCode | null) {
   const st = getBadgesState()
   saveBadges({ ...st, title })
+}
+
+export function setPersonaMode(personaMode: PersonaMode) {
+  const st = getBadgesState()
+  const title = personaMode !== 'off' && !st.title ? 'DEV' : st.title
+  saveBadges({ ...st, personaMode, title })
+}
+
+export function toggleFounderPersona(): PersonaMode {
+  const st = getBadgesState()
+  const next: PersonaMode = st.personaMode === 'kafile' ? 'kuz' : 'kafile'
+  setPersonaMode(next)
+  return next
+}
+
+export function resolveDisplayIdentity(
+  baseName: string,
+  realElo: number,
+  realFormatted: string,
+  personaMode: PersonaMode
+) {
+  if (personaMode === 'kafile') {
+    return { name: 'Kafile', elo: 300, formatted: '300', tagEn: '2-Yr Main (Meme Elo)', tagTh: 'บัญชีหลัก 2 ปี (Elo 300)' }
+  }
+  if (personaMode === 'kuz') {
+    return { name: 'Kuz', elo: realElo, formatted: realFormatted, tagEn: 'Fresh Account (Real Elo)', tagTh: 'บัญชีใหม่ (Elo จริง)' }
+  }
+  return { name: baseName, elo: realElo, formatted: realFormatted, tagEn: '', tagTh: '' }
 }
 
 export function getRankedLeaderboard(me: {
@@ -252,5 +291,7 @@ export function useBadges() {
     equipFrame,
     buyFrame,
     setTitleBadge,
+    setPersonaMode,
+    toggleFounderPersona,
   }
 }

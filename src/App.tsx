@@ -17,6 +17,7 @@ import { FirstTimeGuide } from './components/FirstTimeGuide'
 import { useShop } from './store/shop'
 import { useAuth } from './store/auth'
 import { useElo } from './store/elo'
+import { resolveDisplayIdentity, useBadges } from './store/badges'
 import { LANGS, useLang, type Key, type Lang } from './i18n'
 import { playClick } from './game/sound'
 import { BoltIcon, CoinIcon, CrownIcon, GhostIcon, GlobeIcon, UserIcon } from './components/Icons'
@@ -40,7 +41,9 @@ export default function App() {
   const { coins } = useShop()
   const { user } = useAuth()
   const elo = useElo()
+  const badges = useBadges()
   const { lang, setLang, t } = useLang()
+  const id = resolveDisplayIdentity(user ? user.name : t('signin_guest'), elo.rating, elo.formatted, badges.personaMode)
 
   const navTo = (r: Route) => {
     playClick()
@@ -71,7 +74,7 @@ export default function App() {
           </div>
           <a className="elo-pill" onClick={() => navTo('profile')} title={t('pz_rating')}>
             <BoltIcon size={14} color={elo.tier.color} />
-            <span>{elo.formatted}</span>
+            <span>{id.formatted}</span>
           </a>
           <a className="coin-pill" onClick={() => navTo('shop')} title={t('ink_coins')}>
             <CoinIcon size={15} />
@@ -79,7 +82,7 @@ export default function App() {
           </a>
           <a className="user-pill" onClick={() => navTo(user ? 'profile' : 'login')} title={t('auth_profile')}>
             {user ? (user.isGuest ? <GhostIcon size={15} /> : <UserIcon size={15} />) : <UserIcon size={15} />}
-            <span>{user ? user.name : t('signin_guest')}</span>
+            <span>{id.name}</span>
           </a>
         </div>
       </nav>

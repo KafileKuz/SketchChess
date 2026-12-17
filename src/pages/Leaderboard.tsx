@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '../store/auth'
 import { useElo, getRankTier } from '../store/elo'
-import { getRankedLeaderboard, TITLE_META, useBadges } from '../store/badges'
+import { getRankedLeaderboard, resolveDisplayIdentity, TITLE_META, useBadges } from '../store/badges'
 import { useLang } from '../i18n'
 import { go } from '../router'
 import { CheckIcon, CrownIcon, TrophyIcon, UserIcon } from '../components/Icons'
@@ -18,11 +18,12 @@ export default function Leaderboard() {
 
   const totalGames = Math.max(1, elo.wins + elo.losses + elo.draws)
   const winRate = Math.round((elo.wins / totalGames) * 100)
+  const displayId = resolveDisplayIdentity(user ? user.name : 'You (Guest)', elo.rating, elo.formatted, badges.personaMode)
 
   const rows = getRankedLeaderboard({
-    name: user ? user.name : 'You (Guest)',
-    elo: elo.rating,
-    peak: elo.peakRating,
+    name: displayId.name,
+    elo: displayId.elo,
+    peak: Math.max(displayId.elo, elo.peakRating),
     winRate,
     games: elo.gamesPlayed,
     title: badges.title,
@@ -31,7 +32,7 @@ export default function Leaderboard() {
   })
 
   const filtered = rows.filter((r) => {
-    if (filter === 'titled') return !!r.title && r.title !== 'CT'
+    if (filter === 'titled') return !!r.title && r.title !== 'CT' && r.title !== 'DEV'
     if (filter === 'creator') return r.title === 'CT'
     if (filter === 'fair') return r.fairPlay
     return true
@@ -110,7 +111,7 @@ export default function Leaderboard() {
                       {tier.code}
                     </span>
                   </td>
-                  <td><b>{r.isMe ? elo.formatted : r.elo}</b></td>
+                  <td><b>{r.isMe ? displayId.formatted : r.elo}</b></td>
                   <td style={{ opacity: .75 }}>{r.peak}</td>
                   <td>{r.winRate}% <small style={{ opacity: .55 }}>({r.games})</small></td>
                   <td>

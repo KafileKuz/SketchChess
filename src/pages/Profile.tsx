@@ -3,15 +3,15 @@ import { useAuth } from '../store/auth'
 import { SHOP_ITEMS, useShop } from '../store/shop'
 import { usePaperShop } from '../effects/paperBridge'
 import { useElo } from '../store/elo'
-import { PROFILE_FRAMES, TITLE_META, useBadges, type FrameId, type TitleCode } from '../store/badges'
+import { PROFILE_FRAMES, resolveDisplayIdentity, TITLE_META, useBadges, type FrameId, type PersonaMode, type TitleCode } from '../store/badges'
 import { settings } from '../game/useBoardGame'
 import { showToast } from '../components/Toast'
 import { playBuy, playEquip, playError } from '../game/sound'
 import { useLang } from '../i18n'
 import { go } from '../router'
-import { BoltIcon, CheckIcon, CoinIcon, CrownIcon, GhostIcon, ItemIcon, SparkIcon, TrophyIcon, UserIcon } from '../components/Icons'
+import { BoltIcon, CheckIcon, CoinIcon, CrownIcon, GhostIcon, ItemIcon, RefreshIcon, SparkIcon, TrophyIcon, UserIcon } from '../components/Icons'
 
-const TITLES: (TitleCode | null)[] = [null, 'CT', 'NM', 'FM', 'IM', 'GM']
+const TITLES: (TitleCode | null)[] = [null, 'DEV', 'CT', 'NM', 'FM', 'IM', 'GM']
 
 export default function Profile() {
   const { user, logOut, continueAsGuest } = useAuth()
@@ -59,6 +59,15 @@ export default function Profile() {
     .join(' ')
 
   const titleMeta = badges.title ? TITLE_META[badges.title] : null
+  const displayId = resolveDisplayIdentity(user ? user.name : 'Guest Sketcher', elo.rating, elo.formatted, badges.personaMode)
+
+  const switchPersona = (mode: PersonaMode) => {
+    badges.setPersonaMode(mode)
+    playEquip()
+    if (mode === 'kafile') showToast(isTh ? 'สลับเป็น Kafile — 300 Elo (บัญชีหลัก 2 ปี 😂)' : 'Switched to Kafile — 300 Elo (2-Year Main!)')
+    else if (mode === 'kuz') showToast(isTh ? `สลับเป็น Kuz — ${elo.formatted} Elo จริง` : `Switched to Kuz — ${elo.formatted} Real Elo`)
+    else showToast(isTh ? 'กลับเป็นชื่อบัญชีปกติแล้ว' : 'Returned to standard account name')
+  }
 
   return (
     <div className="page">
@@ -75,7 +84,10 @@ export default function Profile() {
                   {titleMeta.code}
                 </span>
               )}
-              <h2 className="hand" style={{ margin: 0, fontSize: '2.2rem' }}>{user ? user.name : 'Guest Sketcher'}</h2>
+              <h2 className="hand" style={{ margin: 0, fontSize: '2.2rem' }}>{displayId.name}</h2>
+              {displayId.tagEn && (
+                <span className="tag rare">{isTh ? displayId.tagTh : displayId.tagEn}</span>
+              )}
               <span className={`rank-badge ${elo.tier.isHighElo ? 'high-elo-glow' : ''}`} style={{ color: elo.tier.color, background: elo.tier.bg, borderColor: elo.tier.color }}>
                 <b>{elo.tier.code}</b> {isTh ? elo.tier.nameTh : elo.tier.nameEn}
               </span>
@@ -104,9 +116,32 @@ export default function Profile() {
       </div>
 
       <div className="stats" style={{ marginBottom: 16 }}>
-        <div><b><BoltIcon size={18} /> {elo.formatted}</b>{t('pz_rating')} ({elo.wins}W / {elo.draws}D / {elo.losses}L)</div>
+        <div><b><BoltIcon size={18} /> {displayId.formatted}</b>{t('pz_rating')} ({elo.wins}W / {elo.draws}D / {elo.losses}L)</div>
         <div><b>{pzRating}</b>Puzzle {t('pz_rating')} (Peak Elo: {elo.peakRating})</div>
         <div><b><CoinIcon size={18} /> {coins}</b>{t('ink_coins')}</div>
+      </div>
+
+      {/* Founder Persona Switcher: Kafile (300 Meme Elo) <-> Kuz (Real Elo) */}
+      <div className="preview-bar" style={{ marginBottom: 16 }}>
+        <div>
+          <b><RefreshIcon size={15} /> {isTh ? 'สลับชื่อ & Elo ปลอม/จริง (Kafile 300 ↔ Kuz)' : 'Founder Persona Toggle (Kafile 300 ↔ Kuz Real Elo)'}</b>
+          <div style={{ fontSize: '.82rem', opacity: .78 }}>
+            {isTh
+              ? 'บัญชีหลักเล่นมา 2 ปีอยู่ที่ 300 (Kafile) vs บัญชีใหม่ไต่ Elo จริง (Kuz) — ใช้ป้าย DEV แทน GM'
+              : '2-Year Main Meme Account (Kafile · 300 Elo) vs Fresh Real-Elo Account (Kuz) — paired with DEV badge'}
+          </div>
+        </div>
+        <div className="row" style={{ flex: 'none' }}>
+          <button className={badges.personaMode === 'kafile' ? 'on' : ''} onClick={() => switchPersona('kafile')}>
+            Kafile (300)
+          </button>
+          <button className={badges.personaMode === 'kuz' ? 'on' : ''} onClick={() => switchPersona('kuz')}>
+            Kuz ({elo.formatted})
+          </button>
+          <button className={badges.personaMode === 'off' ? 'on' : ''} onClick={() => switchPersona('off')}>
+            {isTh ? 'ปกติ' : 'Default'}
+          </button>
+        </div>
       </div>
 
       {/* Title Badges & Profile Frames Showcase */}
