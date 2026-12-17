@@ -205,6 +205,7 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
           fxKey={G.fxKey}
           moveFxEvent={G.moveFxEvent}
           capFxEvent={G.capFxEvent}
+          paperMoveEvent={G.paperMoveEvent}
         />
         <div className="player"><UserIcon size={16} /> {bottomName}</div>
       </div>

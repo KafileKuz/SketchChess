@@ -5,6 +5,12 @@ import { go } from '../router'
 import { Piece } from '../chess/pieces'
 import { GhostIcon, SparkIcon, UserIcon } from '../components/Icons'
 
+const RedUnderline = () => (
+  <svg className="ul" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden>
+    <path d="M2,6 Q50,2 100,6 T198,5" pathLength={1} />
+  </svg>
+)
+
 function friendlyError(e: unknown, lang: string): string {
   const msg = e instanceof Error ? e.message : String(e)
   if (msg.includes('invalid-email')) return lang === 'th' ? 'รูปแบบอีเมลไม่ถูกต้อง' : 'Invalid email address.'
@@ -33,7 +39,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
   return (
     <div className="page auth-page">
-      <div className="auth-art">
+      <div className="auth-art" style={{ position: 'relative' }}>
+        <div className="tape" />
         <div className="auth-pieces">
           <Piece code="wk" size={78} />
           <Piece code="bq" size={78} />
@@ -43,16 +50,17 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         <p style={{ opacity: .8, lineHeight: 1.6 }}>
           {lang === 'th'
             ? 'กระดานหมากรุกวาดมือสไตล์สมุดสเก็ตช์ เล่นได้ทันทีทั้งกับเพื่อนที่โรงเรียน บอท Stockfish 19 และโหมดจับเวลา Bullet / Blitz'
-            : 'Your cream-paper, hand-inked chess studio. Challenge Stockfish 19, play friends with instant 6-digit room codes, and collect 36+ ink effects.'}
+            : 'Your cream-paper, hand-inked chess studio. Challenge Stockfish 19, play friends with instant 6-digit room codes, and collect 67+ ink effects.'}
         </p>
         <ul className="auth-perks">
-          <li><SparkIcon size={15} /> 36+ Move, Capture & Paper-Rip Effects</li>
-          <li><UserIcon size={15} /> Instant Room Codes for Friends & School</li>
-          <li><GhostIcon size={15} /> Guest Mode Available Anytime</li>
+          <li><SparkIcon size={15} /> 67+ Canvas Move, Tear & Cutscene Effects</li>
+          <li><UserIcon size={15} /> 10-Game Elo Calibration & Master Tiers</li>
+          <li><GhostIcon size={15} /> Instant Room Codes & Guest Mode Anytime</li>
         </ul>
       </div>
 
-      <div className="auth-card">
+      <div className="auth-card" style={{ position: 'relative' }}>
+        <div className="tape r" />
         {user ? (
           <div style={{ textAlign: 'center' }}>
             <h2 className="hand">{t('auth_profile')}</h2>
@@ -70,25 +78,35 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
             {mode === 'login' ? (
               <form className="auth-form" onSubmit={(e) => { e.preventDefault(); run(() => signIn(email, password)) }}>
-                <label>{t('auth_email')}
+                <div className="field">
+                  <label>{t('auth_email')}</label>
                   <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
-                </label>
-                <label>{t('auth_password')}
+                  <RedUnderline />
+                </div>
+                <div className="field">
+                  <label>{t('auth_password')}</label>
                   <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••" />
-                </label>
+                  <RedUnderline />
+                </div>
                 <button className="on big" type="submit" disabled={busy}>{busy ? '…' : t('auth_login')}</button>
               </form>
             ) : (
               <form className="auth-form" onSubmit={(e) => { e.preventDefault(); run(() => signUp(email, password, name)) }}>
-                <label>{t('auth_displayname')}
+                <div className="field">
+                  <label>{t('auth_displayname')}</label>
                   <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="SketchMaster" maxLength={20} />
-                </label>
-                <label>{t('auth_email')}
+                  <RedUnderline />
+                </div>
+                <div className="field">
+                  <label>{t('auth_email')}</label>
                   <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
-                </label>
-                <label>{t('auth_password')}
+                  <RedUnderline />
+                </div>
+                <div className="field">
+                  <label>{t('auth_password')}</label>
                   <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••" />
-                </label>
+                  <RedUnderline />
+                </div>
                 <button className="on big" type="submit" disabled={busy}>{busy ? '…' : t('auth_signup')}</button>
               </form>
             )}
@@ -96,7 +114,10 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             <div className="auth-divider"><span>{lang === 'th' ? 'หรือ' : 'OR'}</span></div>
 
             <form className="auth-form" onSubmit={(e) => { e.preventDefault(); run(() => continueAsGuest(name)) }}>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('auth_nickname')} maxLength={20} />
+              <div className="field">
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('auth_nickname')} maxLength={20} />
+                <RedUnderline />
+              </div>
               <button type="submit" disabled={busy}>
                 <GhostIcon size={15} /> {t('auth_go_guest')} →
               </button>

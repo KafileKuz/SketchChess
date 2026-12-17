@@ -4,14 +4,15 @@ import { Board } from '../components/Board'
 import { PromotionPicker } from '../components/PromotionPicker'
 import { GameOverModal } from '../components/GameOverModal'
 import { CheckmateCutscene } from '../components/CheckmateCutscene'
+import { CaptureCutscene } from '../components/CaptureCutscene'
 import { getEngine, classify, whiteCp, winPct, type MoveClass } from '../engine/stockfish'
 import { matchOpening } from '../engine/openingBook'
-import { BADGE } from '../components/badges'
 import { useBoardGame, settings } from '../game/useBoardGame'
-import { addCoins } from '../store/shop'
+import { addCoins, useShop } from '../store/shop'
+import { BOT_ELOS, recordGameResult, useElo } from '../store/elo'
 import { go } from '../router'
 import { useLang } from '../i18n'
-import { playBlunder, playBrilliant, playCoin } from '../game/sound'
+import { playCoin, playDraw, playLose, playWin } from '../game/sound'
 import { BookIcon, BotIcon, ChartIcon, FlagIcon, UserIcon } from '../components/Icons'
 
 const LEVELS = [[0, 1], [3, 2], [6, 4], [9, 6], [12, 8], [15, 10], [18, 13], [20, 18]]
@@ -34,67 +35,107 @@ const fmtClock = (s: number) => {
 }
 
 export default function Play({ mode }: { mode: 'bot' | 'local' }) {
-  const { t } = useLang()
+  const { t, lang } = useLang()
+  const isTh = lang === 'th'
   const G = useBoardGame()
   const { g } = G
+  const { finisher, captureFx, moveFx } = useShop()
+  const elo = useElo()
+
   const [humanColor, setHumanColor] = useState<'w' | 'b'>('w')
-  const [level, setLevel] = useState(settings.get('level', 3))
+  const [level, setLevel] = useState(() => settings.get('level', 2))
   const [orientation, setOrientation] = useState<'w' | 'b'>('w')
-  const [timeId, setTimeId] = useState(settings.get('timeId', 'blitz5'))
+  const [timeId, setTimeId] = useState(() => settings.get('timeId', 'blitz5'))
   const baseSec = TIME_MODES.find((x) => x.id === timeId)?.sec ?? 300
   const [clocks, setClocks] = useState<{ w: number; b: number }>({ w: baseSec, b: baseSec })
   const [timedOut, setTimedOut] = useState<'w' | 'b' | null>(null)
-  const [premoveOn, setPremoveOn] = useState(settings.get('premove', true))
-  const [coach, setCoach] = useState(settings.get('coach', true))
-  const [effects, setEffects] = useState(settings.get('effects', true))
-  const [sound, setSound] = useState(settings.get('sound', true))
-  const [animMs, setAnimMs] = useState(settings.get('anim', 220))
+  const [resigned, setResigned] = useState<'w' | 'b' | null>(null)
+  const [premoveOn, setPremoveOn] = useState(() => settings.get('premove', true))
+  const [effects, setEffects] = useState(() => settings.get('effects', true))
+  const [sound, setSound] = useState(() => settings.get('sound', true))
+  const [animMs, setAnimMs] = useState(() => settings.get('anim', 220))
   const [premove, setPremove] = useState<[Square, Square] | null>(null)
   const premoveRef = useRef<[Square, Square] | null>(null)
   const [promo, setPromo] = useState<[Square, Square] | null>(null)
-  const [badge, setBadge] = useState<{ sq: Square; cls: MoveClass } | null>(null)
   const [openingName, setOpeningName] = useState<string | null>(null)
   const [evalCp, setEvalCp] = useState(20)
   const [classes, setClasses] = useState<(MoveClass | undefined)[]>([])
+  const classesRef = useRef<(MoveClass | undefined)[]>([])
   const [cutscene, setCutscene] = useState<{ winner: 'w' | 'b'; piece: string } | null>(null)
-  const [gameOverInfo, setGameOverInfo] = useState<{ title: string; reason: string; coins: number; rating: number; delta: number } | null>(null)
-  const [rating, setRating] = useState(() => settings.get('rating', 1200))
+  const [gameOverInfo, setGameOverInfo] = useState<{
+    title: string; reason: string; coins: number; rating: number; provisional: boolean; gamesPlayed: number; delta: number
+  } | null>(null)
   const lastEval = useRef<{ fen: string; cp: number; best: string; second: number | null }>({ fen: '', cp: 20, best: '', second: null })
   const evalQueue = useRef(Promise.resolve())
   const engine = getEngine()
 
   useEffect(() => {
     settings.set('level', level); settings.set('timeId', timeId)
-    settings.set('premove', premoveOn); settings.set('coach', coach)
-    settings.set('effects', effects); settings.set('sound', sound); settings.set('anim', animMs)
-  }, [level, timeId, premoveOn, coach, effects, sound, animMs])
+    settings.set('premove', premoveOn); settings.set('effects', effects)
+    settings.set('sound', sound); settings.set('anim', animMs)
+  }, [level, timeId, premoveOn, effects, sound, animMs])
 
   useEffect(() => { evaluate(null) }, [])
 
   // Live countdown clock for Bullet / Blitz / Rapid
   useEffect(() => {
-    if (baseSec === 0 || g.isGameOver() || timedOut || g.history().length === 0) return
+    if (baseSec === 0 || g.isGameOver() || timedOut || resigned || g.history().length === 0) return
     const id = setInterval(() => {
       const turn = g.turn()
       setClocks((prev) => ({ ...prev, [turn]: Math.max(0, prev[turn] - 0.25) }))
     }, 250)
     return () => clearInterval(id)
-  }, [baseSec, G.fen, timedOut])
+  }, [baseSec, G.fen, timedOut, resigned])
+
+  const finalizeOutcome = (result: 'win' | 'loss' | 'draw', title: string, reason: string, coins: number, isCheckmate = false) => {
+    settings.set('lastGame', g.pgn())
+    addCoins(coins)
+
+    const hist = g.history({ verbose: true }) as Move[]
+    const playerClasses = classesRef.current.filter((_, idx) => mode === 'local' || hist[idx]?.color === humanColor)
+    const totalPlayerMoves = mode === 'local'
+      ? Math.max(1, hist.length)
+      : Math.max(1, hist.filter((m) => m.color === humanColor).length)
+
+    let nextRating = elo.rating
+    let provisional = elo.provisional
+    let gamesPlayed = elo.gamesPlayed
+    let delta = 0
+
+    if (mode === 'bot') {
+      const res = recordGameResult({
+        result,
+        opponentElo: BOT_ELOS[level],
+        classes: playerClasses,
+        totalPlayerMoves,
+      })
+      nextRating = res.nextState.rating
+      provisional = res.nextState.provisional
+      gamesPlayed = res.nextState.gamesPlayed
+      delta = res.delta
+    }
+
+    const delay = isCheckmate ? 1750 : 650
+    setTimeout(() => {
+      playCoin()
+      if (result === 'win') playWin()
+      else if (result === 'draw') playDraw()
+      else playLose()
+      setGameOverInfo({ title, reason, coins, rating: nextRating, provisional, gamesPlayed, delta })
+    }, delay)
+  }
 
   useEffect(() => {
-    if (baseSec === 0 || g.isGameOver() || timedOut) return
+    if (baseSec === 0 || g.isGameOver() || timedOut || resigned) return
     const turn = g.turn()
     if (clocks[turn] > 0) return
     setTimedOut(turn)
     const winner: 'w' | 'b' = turn === 'w' ? 'b' : 'w'
+    const result: 'win' | 'loss' = mode === 'local' || winner === humanColor ? 'win' : 'loss'
     const title = mode === 'local' ? (winner === 'w' ? t('white_wins') : t('black_wins')) : winner === humanColor ? t('win_title') : t('loss_title')
-    const coins = mode === 'local' || winner === humanColor ? 50 : 10
-    const delta = mode === 'local' || winner === humanColor ? 12 : -8
-    const nextRating = Math.max(400, rating + delta)
-    setRating(nextRating); settings.set('rating', nextRating); addCoins(coins); playCoin()
-    settings.set('lastGame', g.pgn())
-    setGameOverInfo({ title, reason: t('timeout_title'), coins, rating: nextRating, delta })
-  }, [clocks, baseSec, timedOut, mode, humanColor])
+    const coins = result === 'win' ? 50 : 10
+    finalizeOutcome(result, title, t('timeout_title'), coins, false)
+  }, [clocks, baseSec, timedOut, resigned, mode, humanColor])
 
   const evaluate = (mv: Move | null, historySnapshot?: string[]) => {
     const run = async () => {
@@ -115,6 +156,7 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
     return evalQueue.current
   }
 
+  // Silent background classification for Elo accuracy & Game Over summary — NEVER displayed during active play
   const finishClass = (mv: Move, before: typeof lastEval.current, cp: number, historySnapshot?: string[]) => {
     const histSans = historySnapshot ?? g.history()
     const book = matchOpening(histSans)
@@ -128,41 +170,39 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
     const s = mv.color === 'w' ? 1 : -1
     const onlyMove = before.second != null && winPct(s * before.cp) - winPct(s * before.second) > 20
     const cls = classify({ before: before.cp, after: cp, mover: mv.color, isBest, sacrifice, onlyMove, isBook: book.isBook })
-    if (coach) setBadge({ sq: mv.to, cls })
-    if (mode === 'local' || mv.color === humanColor) {
-      if (cls === 'brilliant') { addCoins(15); playBrilliant() }
-      else if (cls === 'great') { addCoins(5); playBrilliant() }
-      else if (cls === 'blunder') playBlunder()
-    }
-    setClasses((c) => { const n = [...c]; n[histSans.length - 1] = cls; return n })
+    setClasses((c) => {
+      const n = [...c]
+      n[histSans.length - 1] = cls
+      classesRef.current = n
+      return n
+    })
   }
 
   const afterMove = (mv: Move) => {
-    setBadge(null)
     const snap = g.history()
     const book = matchOpening(snap)
     if (book.name) setOpeningName(book.name)
     evaluate(mv, snap)
     if (g.isGameOver()) {
-      settings.set('lastGame', g.pgn())
       const winner = g.isCheckmate() ? (g.turn() === 'w' ? 'b' : 'w') : null
+      const result: 'win' | 'loss' | 'draw' = winner == null ? 'draw' : (mode === 'local' || winner === humanColor ? 'win' : 'loss')
       const title = winner == null ? t('draw_title') : mode === 'local' ? (winner === 'w' ? t('white_wins') : t('black_wins')) : winner === humanColor ? t('win_title') : t('loss_title')
       const reason = g.isCheckmate() ? 'Checkmate' : g.isStalemate() ? t('stalemate') : g.isThreefoldRepetition() ? t('draw_rep') : g.isInsufficientMaterial() ? t('draw_insuf') : t('draw_50')
       const coins = winner == null ? 20 : (mode === 'local' || winner === humanColor ? 50 : 10)
-      const delta = winner == null ? 2 : (mode === 'local' || winner === humanColor ? 12 : -8)
-      const nextRating = Math.max(400, rating + delta)
-      setRating(nextRating); settings.set('rating', nextRating)
-      addCoins(coins)
-      if (g.isCheckmate() && winner) {
+      if (g.isCheckmate() && winner && settings.get('cutscenes', true)) {
         setCutscene({ winner, piece: mv.piece })
         setTimeout(() => setCutscene(null), 1650)
       }
-      setTimeout(() => { playCoin(); setGameOverInfo({ title, reason, coins, rating: nextRating, delta }) }, g.isCheckmate() ? 1750 : 900)
+      finalizeOutcome(result, title, reason, coins, g.isCheckmate())
     }
   }
+
   const doMove = (from: Square, to: Square, promotion?: string) => {
-    if (timedOut) return false
-    if (!promotion && G.needsPromo(from, to)) { setPromo([from, to]); return true }
+    if (timedOut || resigned) return false
+    if (!promotion && G.needsPromo(from, to)) {
+      if (settings.get('autoQueen', false)) promotion = 'q'
+      else { setPromo([from, to]); return true }
+    }
     const mv = G.play({ from, to, promotion })
     if (mv) afterMove(mv)
     return !!mv
@@ -170,7 +210,7 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   const setPm = (pm: [Square, Square] | null) => { premoveRef.current = pm; setPremove(pm) }
 
   useEffect(() => {
-    if (mode !== 'bot' || g.isGameOver() || timedOut || g.turn() === humanColor) return
+    if (mode !== 'bot' || g.isGameOver() || timedOut || resigned || g.turn() === humanColor) return
     const [skill, depth] = LEVELS[level]
     const f = g.fen()
     let cancelled = false
@@ -188,45 +228,64 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
       }, Math.max(0, 400 - (performance.now() - t0)))
     })
     return () => { cancelled = true }
-  }, [G.fen, mode, humanColor, level, timedOut])
+  }, [G.fen, mode, humanColor, level, timedOut, resigned])
 
   const reset = (color = humanColor, nextTimeId = timeId) => {
     const s = TIME_MODES.find((x) => x.id === nextTimeId)?.sec ?? 300
-    G.load(); setClasses([]); setBadge(null); setPm(null); setEvalCp(20); setGameOverInfo(null)
-    setCutscene(null); setTimedOut(null); setOpeningName(null); setClocks({ w: s, b: s })
+    G.load(); setClasses([]); classesRef.current = []; setPm(null); setEvalCp(20); setGameOverInfo(null)
+    setCutscene(null); setTimedOut(null); setResigned(null); setOpeningName(null); setClocks({ w: s, b: s })
     lastEval.current = { fen: '', cp: 20, best: '', second: null }
     setHumanColor(color); setOrientation(color)
     setTimeout(() => evaluate(null))
   }
+
   const undo = () => {
-    if (timedOut) return
+    if (timedOut || resigned) return
     g.undo(); if (mode === 'bot' && g.turn() !== humanColor) g.undo()
-    G.sync(); setClasses((c) => c.slice(0, g.history().length)); setBadge(null); setPm(null)
+    G.sync(); setClasses((c) => { const n = c.slice(0, g.history().length); classesRef.current = n; return n }); setPm(null)
     lastEval.current = { fen: '', cp: 0, best: '', second: null }; evaluate(null)
   }
-  const resign = () => { settings.set('lastGame', g.pgn()); go('analysis') }
 
-  const status = timedOut ? t('timeout_title')
+  // Resign shows the GameOverModal first instead of jumping directly to Game Review
+  const resign = () => {
+    if (g.isGameOver() || timedOut || resigned) return
+    if (settings.get('confirmResign', false) && !window.confirm(isTh ? 'ยืนยันการยอมแพ้เกมนี้?' : 'Resign this game?')) return
+    const whoResigned = mode === 'local' ? g.turn() : humanColor
+    setResigned(whoResigned)
+    const winner: 'w' | 'b' = whoResigned === 'w' ? 'b' : 'w'
+    const title = mode === 'local' ? (winner === 'w' ? t('white_wins') : t('black_wins')) : t('loss_title')
+    finalizeOutcome('loss', title, t('resign'), 10, false)
+  }
+
+  const status = resigned ? t('resign')
+    : timedOut ? t('timeout_title')
     : g.isCheckmate() ? (g.turn() === 'w' ? t('checkmate_b') : t('checkmate_w'))
     : g.isStalemate() ? t('stalemate') : g.isThreefoldRepetition() ? t('draw_rep') : g.isInsufficientMaterial() ? t('draw_insuf') : g.isDraw() ? t('draw_50')
     : (g.turn() === 'w' ? t('white_to_move') : t('black_to_move')) + (g.inCheck() ? t('in_check') : '')
+
   const evalPct = Math.max(3, Math.min(97, winPct(evalCp)))
   const sans = g.history()
-  const tag = (i: number) => classes[i] ? <i style={{ color: BADGE[classes[i]!].color }}>{BADGE[classes[i]!].glyph}</i> : null
-  const gameDone = g.isGameOver() || !!timedOut
+  const gameDone = g.isGameOver() || !!timedOut || !!resigned
   const movable = mode === 'local' ? g.turn() : humanColor
   const topCol = orientation === 'w' ? 'b' : 'w'
   const botCol = orientation
+  const showLiveEval = settings.get('liveEval', false)
 
   return (
     <main>
-      <div className="evalbar" title={(evalCp / 100).toFixed(1)}>
-        <div style={{ height: `${orientation === 'w' ? 100 - evalPct : evalPct}%` }} />
-      </div>
+      {showLiveEval && (
+        <div className="evalbar" title={(evalCp / 100).toFixed(1)}>
+          <div style={{ height: `${orientation === 'w' ? 100 - evalPct : evalPct}%` }} />
+        </div>
+      )}
       <div className="board-col">
         <div className="player-bar">
           <div className="player">
-            {mode === 'bot' ? <><BotIcon size={16} /> {BOT_NAMES[level]} <small>Lv.{level + 1}</small></> : <><UserIcon size={16} /> {topCol === 'w' ? 'White' : 'Black'}</>}
+            {mode === 'bot' ? (
+              <><BotIcon size={16} /> {BOT_NAMES[level]} <small>Lv.{level + 1} · {BOT_ELOS[level]} Elo</small></>
+            ) : (
+              <><UserIcon size={16} /> {topCol === 'w' ? 'White' : 'Black'}</>
+            )}
           </div>
           {baseSec > 0 && <div className={`clock ${g.turn() === topCol && !gameDone ? 'active' : ''} ${clocks[topCol] < 15 ? 'low' : ''}`}>{fmtClock(clocks[topCol])}</div>}
         </div>
@@ -236,11 +295,18 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
           dests={G.dests} onMove={(f, t) => doMove(f, t)}
           onPremove={premoveOn && mode === 'bot' ? (f, t) => setPm([f, t]) : undefined}
           premove={premove} lastMove={G.last ? [G.last.from, G.last.to] : null}
-          checkSq={G.checkSq} badge={badge} fx={G.fx} fxKey={G.fxKey} moveFxEvent={G.moveFxEvent} capFxEvent={G.capFxEvent} animMs={animMs}
+          checkSq={G.checkSq} badge={null} fx={G.fx} fxKey={G.fxKey}
+          finisher={finisher} captureFx={captureFx} moveFx={moveFx}
+          moveFxEvent={G.moveFxEvent} capFxEvent={G.capFxEvent} paperMoveEvent={G.paperMoveEvent} animMs={animMs}
         />
         <div className="player-bar">
           <div className="player">
-            <UserIcon size={16} /> {mode === 'bot' ? t('you') : (botCol === 'w' ? 'White' : 'Black')}
+            <UserIcon size={16} /> {mode === 'bot' ? t('you') : (botCol === 'w' ? 'White' : 'Black')}{' '}
+            {mode === 'bot' && (
+              <span className={`rank-badge mini ${elo.tier.isHighElo ? 'high-elo-glow' : ''}`} style={{ color: elo.tier.color, background: elo.tier.bg, borderColor: elo.tier.color }}>
+                {elo.formatted} {elo.provisional ? `(${elo.gamesPlayed}/10)` : elo.tier.code}
+              </span>
+            )}
           </div>
           {baseSec > 0 && <div className={`clock ${g.turn() === botCol && !gameDone ? 'active' : ''} ${clocks[botCol] < 15 ? 'low' : ''}`}>{fmtClock(clocks[botCol])}</div>}
         </div>
@@ -248,8 +314,12 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
       <aside className="panel">
         <div className="status">{status}</div>
         {openingName && <div className="opening-tag"><BookIcon size={14} /> {openingName}</div>}
-        {badge && <div className="coachline" style={{ borderColor: BADGE[badge.cls].color }}><b style={{ background: BADGE[badge.cls].color }}>{BADGE[badge.cls].glyph}</b>{BADGE[badge.cls].label}</div>}
-        {gameDone && <button className="on big" onClick={() => go('analysis')}><ChartIcon size={16} /> {t('analyze_game')}</button>}
+
+        {gameDone && (
+          <button className="on big go-review-btn" onClick={() => { settings.set('lastGame', g.pgn()); go('analysis') }}>
+            <ChartIcon size={16} /> {t('analyze_game')}
+          </button>
+        )}
 
         <div className="row">
           {TIME_MODES.map((tm) => (
@@ -260,7 +330,18 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
 
         {mode === 'bot' && (
           <>
-            <label>{t('bot_level')}: {level + 1} — {BOT_NAMES[level]}
+            <div className="row" title={isTh ? 'เลือกระดับอย่างรวดเร็ว (รวมโหมด High Elo 1850+)' : 'Quick Tier Presets'}>
+              <button className={level <= 1 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(0)}>
+                {isTh ? 'มือใหม่ (400)' : 'Beginner'}
+              </button>
+              <button className={level >= 2 && level <= 4 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(3)}>
+                {isTh ? 'ระดับคลับ (1250)' : 'Club'}
+              </button>
+              <button className={level >= 5 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(6)}>
+                {isTh ? 'โปร High Elo (2150)' : 'Master 1850+'}
+              </button>
+            </div>
+            <label>{t('bot_level')}: {level + 1} — {BOT_NAMES[level]} ({BOT_ELOS[level]} Elo)
               <input type="range" min={0} max={7} value={level} onChange={(e) => setLevel(+e.target.value)} />
             </label>
             <div className="row">
@@ -278,7 +359,6 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
         <details>
           <summary>{t('settings')}</summary>
           <label><input type="checkbox" checked={premoveOn} onChange={(e) => { setPremoveOn(e.target.checked); setPm(null) }} /> {t('set_premove')}</label>
-          <label><input type="checkbox" checked={coach} onChange={(e) => setCoach(e.target.checked)} /> {t('set_coach')}</label>
           <label><input type="checkbox" checked={effects} onChange={(e) => setEffects(e.target.checked)} /> {t('set_fx')}</label>
           <label><input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> {t('set_sound')}</label>
           <label>{t('set_anim')}: {animMs}ms
@@ -287,23 +367,26 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
         </details>
         <ol className="moves">
           {sans.reduce<ReactNode[]>((acc, m, i) => {
-            if (i % 2 === 0) acc.push(<li key={i}><span>{m}{tag(i)}</span><span>{sans[i + 1]}{tag(i + 1)}</span></li>)
+            if (i % 2 === 0) acc.push(<li key={i}><span>{m}</span><span>{sans[i + 1]}</span></li>)
             return acc
           }, [])}
         </ol>
         <p className="hint">{t('hint_controls')}</p>
       </aside>
       {promo && <PromotionPicker color={g.turn()} onCancel={() => { setPromo(null); G.sync() }} onPick={(p) => { const [f, t] = promo; setPromo(null); doMove(f, t, p) }} />}
-      {cutscene && <CheckmateCutscene winner={cutscene.winner} piece={cutscene.piece} />}
+      {cutscene && <CheckmateCutscene winner={cutscene.winner} piece={cutscene.piece} finisher={finisher} />}
+      <CaptureCutscene event={G.specialCapture} />
       {gameOverInfo && (
         <GameOverModal
           title={gameOverInfo.title}
           reason={gameOverInfo.reason}
           coinsEarned={gameOverInfo.coins}
           rating={gameOverInfo.rating}
+          provisional={gameOverInfo.provisional}
+          gamesPlayed={gameOverInfo.gamesPlayed}
           ratingDelta={gameOverInfo.delta}
           classes={classes}
-          onAnalyze={() => { setGameOverInfo(null); go('analysis') }}
+          onAnalyze={() => { setGameOverInfo(null); settings.set('lastGame', g.pgn()); go('analysis') }}
           onRematch={() => reset()}
           onNewGame={() => reset(mode === 'bot' ? (humanColor === 'w' ? 'b' : 'w') : 'w')}
           onClose={() => setGameOverInfo(null)}

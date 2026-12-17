@@ -98,6 +98,15 @@ export function addCoins(n: number) {
   notify()
 }
 
+export function spendCoins(n: number): boolean {
+  if (n <= 0) return true
+  const coins = getCoins()
+  if (coins < n) return false
+  set('coins', coins - n)
+  notify()
+  return true
+}
+
 export function buyItem(id: string): boolean {
   const item = SHOP_ITEMS.find((x) => x.id === id)
   if (!item) return false
@@ -133,6 +142,7 @@ export function useShop() {
     moveFx: getEquippedMoveFx(),
     memePack: hasMemePack(),
     addCoins,
+    spendCoins,
     buyItem,
     equipFinisher,
     equipCaptureFx,

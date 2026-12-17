@@ -60,7 +60,7 @@ export default function Home() {
         <div className="hero-board">
           <Board pieces={G.pieces} orientation="w" movableColor={null} sideToMove={G.g.turn()} dests={() => []} onMove={() => false}
             lastMove={G.last ? [G.last.from, G.last.to] : null} checkSq={G.checkSq} fx={G.fx} fxKey={G.fxKey}
-            moveFxEvent={G.moveFxEvent} capFxEvent={G.capFxEvent} interactive={false} />
+            moveFxEvent={G.moveFxEvent} capFxEvent={G.capFxEvent} paperMoveEvent={G.paperMoveEvent} interactive={false} />
         </div>
       </section>
       <section className="cards">

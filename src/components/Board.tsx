@@ -1,10 +1,12 @@
-﻿import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+﻿import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { Square } from 'chess.js'
 import { Piece, type PieceCode } from '../chess/pieces'
 import type { MoveClass } from '../engine/stockfish'
 import { BADGE } from './badges'
 import type { Fx } from '../effects/tactics'
 import { FxLayer, FxBanner, MoveFxLayer, CaptureFxLayer } from '../effects/FxLayer'
+import { getPaperFX, syncPaperAllow, type PaperFxInstance, type PaperMovePayload } from '../effects/paperBridge'
+import { settings } from '../game/useBoardGame'
 import type { CaptureFxId, FinisherId, MoveFxId } from '../store/shop'
 
 export type Arrow = { from: Square; to: Square; color: string }
@@ -29,6 +31,8 @@ export interface BoardProps {
   capFxEvent?: { sq: Square; key: number } | null
   moveFx?: MoveFxId
   captureFx?: CaptureFxId
+  paperMoveEvent?: PaperMovePayload | null
+  paperFxRef?: MutableRefObject<PaperFxInstance | null>
   animMs?: number
   interactive?: boolean
   extraArrows?: Arrow[]
@@ -97,6 +101,8 @@ function arrowPath(a: Arrow, o: 'w' | 'b', s: number) {
 
 export function Board(p: BoardProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const paperRef = useRef<PaperFxInstance | null>(null)
   const [size, setSize] = useState(480)
   const s = size / 8
   const [sel, setSel] = useState<Square | null>(null)
@@ -114,6 +120,33 @@ export function Board(p: BoardProps) {
     ro.observe(ref.current!)
     return () => ro.disconnect()
   }, [])
+
+  // Attach PaperFX 2D Canvas Engine onto the outer overflow-visible board stage
+  useEffect(() => {
+    const fx = getPaperFX()
+    const stage = stageRef.current
+    if (!fx || !stage) return
+    syncPaperAllow()
+    const inst = fx.attach(stage, { flipped: p.orientation === 'b', sound: false })
+    paperRef.current = inst
+    if (p.paperFxRef) p.paperFxRef.current = inst
+    return () => {
+      inst.destroy()
+      paperRef.current = null
+      if (p.paperFxRef) p.paperFxRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    paperRef.current?.setFlipped(p.orientation === 'b')
+  }, [p.orientation])
+
+  useEffect(() => {
+    const ev = p.paperMoveEvent
+    if (!ev || !paperRef.current) return
+    if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    paperRef.current.move(ev)
+  }, [p.paperMoveEvent?.key])
 
   // Clear drawn arrows/marks whenever the board pieces change (any move or new puzzle)
   useEffect(() => {
@@ -224,6 +257,7 @@ export function Board(p: BoardProps) {
   const [shaking, setShaking] = useState(false)
 
   useEffect(() => {
+    if (!settings.get('boardShake', true)) return
     const heavy = p.fx && ['mate', 'smothered', 'fools', 'scholars', 'backrank', 'doublecheck', 'royalfork', 'queenfall'].includes(p.fx.kind)
     if (!heavy && !p.capFxEvent) return
     setShaking(false)
@@ -232,8 +266,12 @@ export function Board(p: BoardProps) {
     return () => { cancelAnimationFrame(raf); clearTimeout(tm) }
   }, [p.fxKey, p.capFxEvent?.key])
 
+  const showCoords = settings.get('coords', true)
+  const highlightLast = settings.get('highlightLast', true)
+
   return (
     <div className={`board-wrap ${shaking ? 'shake' : ''}`}>
+      <div ref={stageRef} className="board-stage">
       <div ref={ref} className="board" onPointerDown={onDown} onPointerMove={onMoveP} onPointerUp={onUp} onContextMenu={(e) => e.preventDefault()}>
         {/* squares */}
         {Array.from({ length: 64 }, (_, i) => {
@@ -241,14 +279,14 @@ export function Board(p: BoardProps) {
           return <div key={i} className={`sq ${(x + y) % 2 ? 'dark' : 'light'}`} style={{ left: x * s, top: y * s, width: s, height: s }} />
         })}
         {/* coordinates */}
-        {Array.from({ length: 8 }, (_, i) => (
+        {showCoords && Array.from({ length: 8 }, (_, i) => (
           <span key={'f' + i} className="coord file" style={{ left: i * s + s - 12, top: size - 16 }}>{p.orientation === 'w' ? FILES[i] : FILES[7 - i]}</span>
         ))}
-        {Array.from({ length: 8 }, (_, i) => (
+        {showCoords && Array.from({ length: 8 }, (_, i) => (
           <span key={'r' + i} className="coord rank" style={{ left: 3, top: i * s + 2 }}>{p.orientation === 'w' ? 8 - i : i + 1}</span>
         ))}
-        {p.lastMove && hl(p.lastMove[0], 'hl last')}
-        {p.lastMove && hl(p.lastMove[1], 'hl last')}
+        {highlightLast && p.lastMove && hl(p.lastMove[0], 'hl last')}
+        {highlightLast && p.lastMove && hl(p.lastMove[1], 'hl last')}
         {p.badge && badgeInfo && (() => { const { x, y } = sqXY(p.badge.sq, p.orientation); return <div className="hl classed" style={{ left: x * s, top: y * s, width: s, height: s, background: badgeInfo.tint }} /> })()}
         {p.premove && hl(p.premove[0], 'hl pre')}
         {p.premove && hl(p.premove[1], 'hl pre')}
@@ -290,6 +328,7 @@ export function Board(p: BoardProps) {
         })()}
         {/* dragged piece */}
         {drag && (() => { const pc = pieceAt(drag.from); return pc ? <div className="piece dragging" style={{ left: drag.x - s * 0.55, top: drag.y - s * 0.65, width: s * 1.1, height: s * 1.1 }}><Piece code={pc.code} /></div> : null })()}
+      </div>
       </div>
     </div>
   )
