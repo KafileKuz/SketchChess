@@ -15,6 +15,7 @@ import { useShop } from './store/shop'
 import { useAuth } from './store/auth'
 import { LANGS, useLang, type Key, type Lang } from './i18n'
 import { CoinIcon, CrownIcon, GhostIcon, GlobeIcon, UserIcon } from './components/Icons'
+import './store/theme'
 import './App.css'
 
 const NAV: [Route, Key][] = [

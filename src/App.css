@@ -404,3 +404,21 @@ select { font: inherit; padding: 8px; border: 2px solid var(--ink); border-radiu
 .cut-sub { font-size: .95rem; letter-spacing: 3px; color: #e8c35a; font-weight: 600; }
 @keyframes cutSlide { from { transform: translateX(-100%) rotate(-3deg); } to { transform: translateX(0) rotate(-3deg); } }
 @keyframes cutFade { 0%, 78% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- sketchbook themes & impact board shake ---------- */
+[data-theme="blueprint"] { --paper: #edf3fb; --paper2: #dde7f5; --light: #f4f8fd; --dark: #b8cae0; --accent: #2f5d9a; }
+[data-theme="washi"] { --paper: #eef2e4; --paper2: #e2e9d3; --light: #f6f8ef; --dark: #c2cfa9; --accent: #3f7d4e; }
+[data-theme="midnight"] { --paper: #e6dfd1; --paper2: #d8ceb9; --light: #efe8d8; --dark: #6d6154; --accent: #b8452f; }
+
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.theme-btn { display: flex; align-items: center; gap: 8px; justify-content: flex-start; padding: 8px 10px; }
+.swatch { display: inline-flex; border: 1.5px solid var(--ink); border-radius: 4px; overflow: hidden; }
+.swatch i { display: block; width: 12px; height: 18px; }
+
+.board-wrap.shake { animation: boardShake .28s cubic-bezier(.3,1.5,.5,1); }
+@keyframes boardShake {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-3px, 2px) rotate(-.35deg); }
+  55% { transform: translate(3px, -2px) rotate(.35deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}

@@ -450,6 +450,18 @@ export function FxLayer({ fx, c, s, finisher }: { fx: Fx; c: C; s: number; finis
       ))}{ring(T[0], 0)}{ring(T[0], 1, .8)}</>; break
     case 'mate': case 'smothered': case 'backrank': case 'scholars': case 'fools':
       art = <CheckmateArt fin={activeFinisher} src={src} target={T[0]} s={s} col={col} />; break
+    case 'underpromotion':
+      art = <g className="fx-pop" transform={`translate(${T[0].x} ${T[0].y - s * .55})`}>
+        <path d={`M0 0 Q${-s * .5} ${-s * .45} ${-s * .65} ${-s * .1} Q${-s * .35} ${s * .05} 0 0 Q${s * .5} ${-s * .45} ${s * .65} ${-s * .1} Q${s * .35} ${s * .05} 0 0Z`} fill="#dbe8f8" stroke={col} strokeWidth="2.8" strokeLinejoin="round" />
+        <circle r="4" fill={col} />
+      </g>; break
+    case 'kingwalk':
+      art = <g transform={`translate(${T[0].x} ${T[0].y})`}>
+        {[-0.22, 0.22].map((dx, i) => (
+          <ellipse key={i} className="fx-pop" cx={dx * s} cy={(i === 0 ? -0.18 : 0.15) * s} rx={s * 0.11} ry={s * 0.16} fill="#8b5e34" opacity=".65" style={{ animationDelay: `${i * 0.12}s` }} />
+        ))}
+        {ring(T[0], 0)}
+      </g>; break
     case 'promotion':
       art = <g className="fx-pop" transform={`translate(${T[0].x} ${T[0].y - s * .6})`}>
         <HandCrown s={s * 1.15} />

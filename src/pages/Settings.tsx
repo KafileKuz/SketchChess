@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { settings } from '../game/useBoardGame'
 import { LANGS, useLang, type Lang } from '../i18n'
 import { playBrilliant, playPaperRip } from '../game/sound'
+import { THEMES, useTheme } from '../store/theme'
 import { GlobeIcon, SparkIcon } from '../components/Icons'
 
 export default function Settings() {
   const { lang, setLang, t } = useLang()
+  const { theme, setTheme } = useTheme()
   const [premoveOn, setPremoveOn] = useState(settings.get('premove', true))
   const [coach, setCoach] = useState(settings.get('coach', true))
   const [effects, setEffects] = useState(settings.get('effects', true))
@@ -21,10 +23,25 @@ export default function Settings() {
   }, [premoveOn, coach, effects, sound, animMs])
 
   return (
-    <div className="page" style={{ maxWidth: 660 }}>
+    <div className="page" style={{ maxWidth: 680 }}>
       <h2 className="hand" style={{ marginTop: 0 }}>{t('settings')}</h2>
 
       <div className="shop-card" style={{ gap: 14 }}>
+        <div>
+          <b>{lang === 'th' ? 'ธีมกระดาษ & กระดาน' : 'Sketchbook Board Theme'}</b>
+          <div className="theme-grid" style={{ marginTop: 8 }}>
+            {THEMES.map((th) => (
+              <button key={th.id} className={theme === th.id ? 'on theme-btn' : 'theme-btn'} onClick={() => setTheme(th.id)}>
+                <span className="swatch">
+                  <i style={{ background: th.light }} />
+                  <i style={{ background: th.dark }} />
+                </span>
+                {th.name[lang === 'th' ? 'th' : 'en']}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <label>
           <b><GlobeIcon size={16} /> {lang === 'th' ? 'ภาษา (Language)' : 'Language'}</b>
           <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} style={{ marginTop: 6 }}>

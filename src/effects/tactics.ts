@@ -6,8 +6,8 @@ export type FxKind =
   | 'mate' | 'smothered' | 'backrank' | 'scholars' | 'fools' | 'stalemate'
   | 'doublecheck' | 'discovered' | 'royalfork' | 'fork'
   | 'skewer' | 'pin' | 'sniper' | 'ram' | 'gaze'
-  | 'promotion' | 'queenfall' | 'david' | 'enpassant' | 'castle' | 'pig'
-  | 'bongcloud' | 'botez'
+  | 'promotion' | 'underpromotion' | 'queenfall' | 'david' | 'enpassant' | 'castle' | 'pig'
+  | 'bongcloud' | 'botez' | 'kingwalk'
 
 export interface Fx { kind: FxKind; piece: PieceSymbol; src: Square; targets: Square[]; title: string; sub: string; color: string }
 
@@ -94,7 +94,8 @@ export function detectFx(g: Chess, mv: Move): Fx[] {
   }
 
   /* --- special moves, memes & big captures --- */
-  if (mv.promotion) add({ kind: 'promotion', targets: [mv.to], title: 'Promotion', sub: 'Pawn ascends to the crown', color: '#b8862b' })
+  if (mv.promotion && mv.promotion !== 'q') add({ kind: 'underpromotion', targets: [mv.to], title: 'Underpromotion!', sub: `Bold promotion to ${mv.promotion.toUpperCase()}`, color: '#3b6fb6' })
+  else if (mv.promotion) add({ kind: 'promotion', targets: [mv.to], title: 'Promotion', sub: 'Pawn ascends to the crown', color: '#b8862b' })
   if (mv.captured === 'q') add({ kind: 'queenfall', targets: [mv.to], title: 'The Queen Falls', sub: 'A devastating capture', color: '#8b1e10' })
   if (mv.piece === 'p' && mv.captured && VAL[mv.captured] >= 5) add({ kind: 'david', targets: [mv.to], title: 'David vs Goliath', sub: 'Pawn slays a giant', color: '#5f9a3a' })
   if (mv.isEnPassant()) add({ kind: 'enpassant', targets: [mv.to], title: 'En Passant', sub: 'Google En Passant — Holy Hell!', color: '#6b6ab0' })
@@ -103,6 +104,8 @@ export function detectFx(g: Chess, mv: Move): Fx[] {
 
   if (mv.piece === 'k' && g.moveNumber() <= 3 && (mv.to === 'e2' || mv.to === 'e7')) {
     add({ kind: 'bongcloud', targets: [mv.to], title: 'Bongcloud Attack', sub: 'Legendary GM opening', color: '#5b8c5a' })
+  } else if (mv.piece === 'k' && !mv.isKingsideCastle() && !mv.isQueensideCastle() && ((me === 'w' && +mv.to[1] >= 4) || (me === 'b' && +mv.to[1] <= 5))) {
+    add({ kind: 'kingwalk', targets: [mv.to], title: 'King Walk', sub: 'Fearless monarch marches forward', color: '#8b5e34' })
   }
   if (!g.isCheckmate() && !g.inCheck() && mv.piece === 'q' && (!mv.captured || VAL[mv.captured] < 5)) {
     const qAttackers = g.attackers(mv.to, op)
@@ -113,6 +116,6 @@ export function detectFx(g: Chess, mv: Move): Fx[] {
     }
   }
 
-  const order: FxKind[] = ['mate', 'smothered', 'fools', 'scholars', 'backrank', 'stalemate', 'doublecheck', 'royalfork', 'discovered', 'fork', 'skewer', 'pin', 'sniper', 'ram', 'gaze', 'queenfall', 'promotion', 'botez', 'bongcloud', 'david', 'enpassant', 'castle', 'pig']
+  const order: FxKind[] = ['mate', 'smothered', 'fools', 'scholars', 'backrank', 'stalemate', 'doublecheck', 'royalfork', 'discovered', 'fork', 'skewer', 'pin', 'sniper', 'ram', 'gaze', 'queenfall', 'underpromotion', 'promotion', 'botez', 'bongcloud', 'kingwalk', 'david', 'enpassant', 'castle', 'pig']
   return fx.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
 }

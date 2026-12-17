@@ -221,9 +221,15 @@ export function Board(p: BoardProps) {
     return <div key={cls + sq} className={cls} style={{ left: x * s, top: y * s, width: s, height: s }} />
   }
   const badgeInfo = p.badge ? BADGE[p.badge.cls] : null
+  const [shakeKey, setShakeKey] = useState(0)
+
+  useEffect(() => {
+    const heavy = p.fx && ['mate', 'smothered', 'fools', 'scholars', 'backrank', 'doublecheck', 'royalfork', 'queenfall'].includes(p.fx.kind)
+    if (heavy || p.capFxEvent) setShakeKey((k) => k + 1)
+  }, [p.fxKey, p.capFxEvent?.key])
 
   return (
-    <div className="board-wrap">
+    <div key={shakeKey ? 'bw-' + (shakeKey % 2) : 'bw'} className={`board-wrap ${shakeKey ? 'shake' : ''}`}>
       <div ref={ref} className="board" onPointerDown={onDown} onPointerMove={onMoveP} onPointerUp={onUp} onContextMenu={(e) => e.preventDefault()}>
         {/* squares */}
         {Array.from({ length: 64 }, (_, i) => {
