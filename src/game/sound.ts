@@ -99,16 +99,15 @@ function playPaper(name: string, fallback?: () => void) {
   fallback?.()
 }
 
-export const playMove = () => playPaper('move', () => {
-  tone(310, 0.065, 'triangle', 0.28, 0, 140)
-  noise(0.045, 1800, 900, 1.2, 0.08)
-})
+export const playMove = () => {
+  tone(220, 0.055, 'sine', 0.24, 0, 115)
+  noise(0.032, 1100, 600, 1.0, 0.06)
+}
 
-export const playCapture = () => playPaper('capture', () => {
-  tone(200, 0.1, 'square', 0.16, 0, 80)
-  tone(135, 0.15, 'triangle', 0.26, 0.015, 65)
-  noise(0.11, 2400, 600, 1.4, 0.22)
-})
+export const playCapture = () => {
+  tone(175, 0.09, 'triangle', 0.26, 0, 72)
+  noise(0.09, 1500, 520, 1.1, 0.16)
+}
 
 export const playCaptureRip = () => playPaper('tear', () => {
   noise(0.14, 1100, 2600, 2.0, 0.28, 0)
@@ -138,10 +137,10 @@ export const playCastle = () => playPaper('castle', () => {
   setTimeout(playMove, 95)
 })
 
-export const playCheck = () => playPaper('check', () => {
-  tone(880, 0.12, 'square', 0.11, 0, 620)
-  tone(660, 0.2, 'triangle', 0.22, 0.04, 330)
-})
+export const playCheck = () => {
+  tone(660, 0.12, 'triangle', 0.18, 0, 520)
+  tone(880, 0.18, 'sine', 0.16, 0.04, 660)
+}
 
 export const playPromote = () => playPaper('promote', () => {
   [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'sine', 0.2, i * 0.065, f * 0.98))
@@ -169,10 +168,10 @@ export const playBrilliant = () => playPaper('brilliant', () => {
   [659, 830, 988, 1318].forEach((f, i) => tone(f, 0.24, 'sine', 0.17, i * 0.06, f * 1.01))
 })
 
-export const playBlunder = () => playPaper('blunder', () => {
-  tone(260, 0.16, 'sawtooth', 0.11, 0, 190)
-  tone(185, 0.28, 'sawtooth', 0.12, 0.12, 110)
-})
+export const playBlunder = () => {
+  tone(240, 0.14, 'triangle', 0.16, 0, 175)
+  tone(170, 0.22, 'sine', 0.16, 0.1, 110)
+}
 
 export const playCoin = () => playPaper('coin', () => {
   tone(1318, 0.09, 'sine', 0.16, 0, 1318)

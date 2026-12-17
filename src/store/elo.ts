@@ -33,7 +33,7 @@ export interface RankTier {
   isHighElo: boolean
 }
 
-export const BOT_ELOS = [400, 700, 1000, 1250, 1550, 1850, 2150, 2500] as const
+export const BOT_ELOS = [200, 450, 750, 1050, 1350, 1650, 2000, 2500] as const
 
 const KEY = 'sketch.elo'
 const subs = new Set<() => void>()

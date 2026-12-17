@@ -22,6 +22,7 @@ const DICT = {
   nav_analysis: { en: 'Game Review', th: 'รีวิวเกม', ja: '棋譜解析', zh: '复盘分析', ko: '게임 리뷰', es: 'Revisión' },
   nav_learn: { en: 'Learn', th: 'ฝึกสอน & กฎ', ja: '学ぶ', zh: '教程', ko: '배우기', es: 'Aprender' },
   nav_shop: { en: 'Shop', th: 'ร้านค้า', ja: 'ショップ', zh: '商店', ko: '상점', es: 'Tienda' },
+  nav_leaderboard: { en: 'Ranks', th: 'อันดับ', ja: '順位', zh: '排行', ko: '순위', es: 'Ranking' },
   nav_premium: { en: 'Premium', th: 'พรีเมียม', ja: 'プレミアム', zh: '会员充值', ko: '프리미엄', es: 'Premium' },
   nav_settings: { en: 'Settings', th: 'ตั้งค่า', ja: '設定', zh: '设置', ko: '설정', es: 'Ajustes' },
   signin_guest: { en: 'Sign In', th: 'เข้าสู่ระบบ', ja: 'ログイン', zh: '登录', ko: '로그인', es: 'Iniciar sesión' },

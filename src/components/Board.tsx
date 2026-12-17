@@ -27,8 +27,8 @@ export interface BoardProps {
   fx?: Fx | null
   fxKey?: number
   finisher?: FinisherId
-  moveFxEvent?: { from: Square; to: Square; key: number } | null
-  capFxEvent?: { sq: Square; key: number } | null
+  moveFxEvent?: { from: Square; to: Square; key: number; useDefault?: boolean } | null
+  capFxEvent?: { sq: Square; key: number; useDefault?: boolean } | null
   moveFx?: MoveFxId
   captureFx?: CaptureFxId
   paperMoveEvent?: PaperMovePayload | null
@@ -145,7 +145,14 @@ export function Board(p: BoardProps) {
     const ev = p.paperMoveEvent
     if (!ev || !paperRef.current) return
     if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
-    paperRef.current.move(ev)
+    const fx = getPaperFX()
+    if (ev.loadoutOverride && fx) {
+      const prev = { ...fx.loadout }
+      Object.assign(fx.loadout, ev.loadoutOverride)
+      try { paperRef.current.move(ev) } finally { Object.assign(fx.loadout, prev) }
+    } else {
+      paperRef.current.move(ev)
+    }
   }, [p.paperMoveEvent?.key])
 
   // Clear drawn arrows/marks whenever the board pieces change (any move or new puzzle)
@@ -304,8 +311,8 @@ export function Board(p: BoardProps) {
           return <SpringPiece key={pc.sq + pc.code} code={pc.code} x={x} y={y} size={s} kick={kicks[pc.sq]} stiffness={p.animMs ? Math.max(120, 260000 / (p.animMs * p.animMs) * 4) : 380} />
         })}
         {/* move outline + capture + tactic flourishes */}
-        {p.moveFxEvent && <MoveFxLayer key={p.moveFxEvent.key} from={p.moveFxEvent.from} to={p.moveFxEvent.to} moveFx={p.moveFx} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
-        {p.capFxEvent && <CaptureFxLayer key={'c' + p.capFxEvent.key} sq={p.capFxEvent.sq} captureFx={p.captureFx} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
+        {p.moveFxEvent && <MoveFxLayer key={p.moveFxEvent.key} from={p.moveFxEvent.from} to={p.moveFxEvent.to} moveFx={p.moveFxEvent.useDefault ? 'ink_outline' : p.moveFx} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
+        {p.capFxEvent && <CaptureFxLayer key={'c' + p.capFxEvent.key} sq={p.capFxEvent.sq} captureFx={p.capFxEvent.useDefault ? 'cap_ink_blot' : p.captureFx} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
         {p.fx && <FxLayer key={p.fxKey} fx={p.fx} s={s} finisher={p.finisher} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
         {p.fx && <FxBanner key={'b' + p.fxKey} fx={p.fx} />}
         {/* arrows */}

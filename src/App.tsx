@@ -7,6 +7,7 @@ import Analysis from './pages/Analysis'
 import Online from './pages/Online'
 import Learn from './pages/Learn'
 import Shop from './pages/Shop'
+import Leaderboard from './pages/Leaderboard'
 import AuthPage from './pages/AuthPage'
 import Profile from './pages/Profile'
 import Premium from './pages/Premium'
@@ -29,6 +30,7 @@ const NAV: [Route, Key][] = [
   ['online', 'nav_online'],
   ['learn', 'nav_learn'],
   ['shop', 'nav_shop'],
+  ['leaderboard', 'nav_leaderboard'],
   ['premium', 'nav_premium'],
   ['settings', 'nav_settings'],
 ]
@@ -89,6 +91,7 @@ export default function App() {
       {route === 'online' && <Online room={q.get('room')} onOpenAuth={() => navTo('login')} />}
       {route === 'learn' && <Learn />}
       {route === 'shop' && <Shop />}
+      {route === 'leaderboard' && <Leaderboard />}
       {route === 'login' && <AuthPage mode="login" />}
       {route === 'signup' && <AuthPage mode="signup" />}
       {route === 'profile' && <Profile />}

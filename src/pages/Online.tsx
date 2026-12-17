@@ -5,6 +5,7 @@ import { Board } from '../components/Board'
 import { PromotionPicker } from '../components/PromotionPicker'
 import { GameOverModal } from '../components/GameOverModal'
 import { useBoardGame, settings } from '../game/useBoardGame'
+import { getPaperLoadout } from '../effects/paperBridge'
 import { firebaseConfig, getFirebase, type FirebaseCtx } from '../online/firebase'
 import { useAuth } from '../store/auth'
 import { addCoins } from '../store/shop'
@@ -54,10 +55,12 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
         const snap = await getDoc(ref)
         if (!snap.exists()) { setErr(lang === 'th' ? 'ไม่พบห้องนี้' : 'Room not found'); return }
         const d = snap.data()
-        if (d.white === activeUser.uid) setMe('w')
-        else if (d.black === activeUser.uid) setMe('b')
+        let myColor: 'w' | 'b' | 'spectator' = 'spectator'
+        if (d.white === activeUser.uid) { myColor = 'w'; setMe('w') }
+        else if (d.black === activeUser.uid) { myColor = 'b'; setMe('b') }
         else if (!d.black) {
-          await updateDoc(ref, { black: activeUser.uid, blackName: activeUser.name, status: 'playing' })
+          myColor = 'b'
+          await updateDoc(ref, { black: activeUser.uid, blackName: activeUser.name, blackLoadout: getPaperLoadout(), status: 'playing' })
           setMe('b')
         } else setMe('spectator')
 
@@ -67,10 +70,16 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
           setData(v)
           const local = g.history()
           const remote: string[] = v.moves ?? []
+          const playWithActor = (san: string) => {
+            const mover = g.turn()
+            const isLocal = mover === myColor
+            const actorPaper = mover === 'w' ? v.whiteLoadout : v.blackLoadout
+            G.play(san, { isLocalPlayer: isLocal, paperLoadout: isLocal ? undefined : actorPaper })
+          }
           if (remote.length > local.length) {
-            for (const m of remote.slice(local.length)) G.play(m)
+            for (const m of remote.slice(local.length)) playWithActor(m)
           } else if (remote.length < local.length) {
-            G.load(); remote.forEach((m) => G.play(m))
+            G.load(); remote.forEach((m) => playWithActor(m))
           }
           if ((g.isGameOver() || v.resignedBy) && !rewarded.current) {
             rewarded.current = true
@@ -99,8 +108,8 @@ export default function Online({ room, onOpenAuth }: { room: string | null; onOp
       const { doc, setDoc, serverTimestamp } = F.fs
       const id = code()
       await setDoc(doc(F.db, 'rooms', id), {
-        white: activeUser.uid, whiteName: activeUser.name,
-        black: null, blackName: null, moves: [], timeMin, status: 'waiting', created: serverTimestamp(),
+        white: activeUser.uid, whiteName: activeUser.name, whiteLoadout: getPaperLoadout(),
+        black: null, blackName: null, blackLoadout: null, moves: [], timeMin, status: 'waiting', created: serverTimestamp(),
       })
       go('online', 'room=' + id)
     } catch (e: any) { setErr(e.message) }

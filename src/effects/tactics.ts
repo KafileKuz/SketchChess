@@ -60,8 +60,18 @@ export function detectFx(g: Chess, mv: Move): Fx[] {
     if (mv.piece === 'q') add({ kind: 'gaze', targets: [ksq], title: "Queen's Gaze", sub: 'Across-the-board royal pressure', color: '#a0307a' })
   }
 
-  /* --- forks: moved piece hits 2+ targets worth >= itself (or king) --- */
-  const hits = attackedBy(g, mv.to, op).filter((s) => { const p = g.get(s)!; return p.type === 'k' || VAL[p.type] > VAL[mv.piece] || (VAL[p.type] >= VAL[mv.piece] && g.attackers(s, op).length === 0) })
+  /* --- forks: moved piece hits 2+ valuable targets and doesn't hang for free --- */
+  const pieceHanging = (() => {
+    const atk = g.attackers(mv.to, op)
+    if (!atk.length) return false
+    const def = g.attackers(mv.to, me).length
+    return def === 0 || atk.some((a) => VAL[g.get(a)!.type] < VAL[mv.piece])
+  })()
+  const hits = attackedBy(g, mv.to, op).filter((s) => {
+    const p = g.get(s)!
+    if (mv.piece === 'k' && p.type === 'p') return false
+    return p.type === 'k' || VAL[p.type] > VAL[mv.piece] || (VAL[p.type] >= VAL[mv.piece] && g.attackers(s, op).length === 0)
+  })
   if (hits.length >= 2) {
     const types = hits.map((s) => g.get(s)!.type)
     const royal = types.includes('k') && types.includes('q')
@@ -69,12 +79,12 @@ export function detectFx(g: Chess, mv: Move): Fx[] {
       n: ['Knight Fork', 'Two targets caught in one jump'], p: ['Pawn Fork', 'Little pawn threatening two pieces'],
       b: ['Bishop Fork', 'Twin diagonal threat'], r: ['Rook Fork', 'Sweeping two targets at once'], q: ['Queen Fork', 'Double attack by the Queen'], k: ['King Fork', 'The King strikes two targets'],
     }
-    if (royal && mv.piece === 'n') add({ kind: 'royalfork', targets: hits, title: 'Royal Fork', sub: 'King and Queen caught together!', color: '#b8862b' })
-    else add({ kind: 'fork', targets: hits, title: names[mv.piece][0], sub: names[mv.piece][1], color: '#2f6f8f' })
+    if (royal && mv.piece === 'n' && (!pieceHanging || g.inCheck())) add({ kind: 'royalfork', targets: hits, title: 'Royal Fork', sub: 'King and Queen caught together!', color: '#b8862b' })
+    else if (!pieceHanging) add({ kind: 'fork', targets: hits, title: names[mv.piece][0], sub: names[mv.piece][1], color: '#2f6f8f' })
   }
 
-  /* --- pins & skewers along the slider's rays --- */
-  if ('brq'.includes(mv.piece)) {
+  /* --- pins & skewers along the slider's rays (only if slider isn't hanging unless giving check) --- */
+  if ('brq'.includes(mv.piece) && (!pieceHanging || g.inCheck())) {
     for (const [dx, dy] of RAYS[mv.piece]) {
       let [f, r] = fr(mv.to), first: Square | null = null
       for (;;) {
@@ -100,12 +110,9 @@ export function detectFx(g: Chess, mv: Move): Fx[] {
   if (mv.piece === 'p' && mv.captured && VAL[mv.captured] >= 5) add({ kind: 'david', targets: [mv.to], title: 'David vs Goliath', sub: 'Pawn slays a giant', color: '#5f9a3a' })
   if (mv.isEnPassant()) add({ kind: 'enpassant', targets: [mv.to], title: 'En Passant', sub: 'Google En Passant — Holy Hell!', color: '#6b6ab0' })
   if (mv.isKingsideCastle() || mv.isQueensideCastle()) add({ kind: 'castle', targets: [mv.to], title: 'Castle', sub: 'Fortress secured', color: '#55606e' })
-  if (mv.piece === 'r' && mv.to[1] === (me === 'w' ? '7' : '2') && mv.from[1] !== mv.to[1]) add({ kind: 'pig', targets: [mv.to], title: 'Rook on the 7th', sub: 'Invading the 7th rank', color: '#9a5a22' })
 
   if (mv.piece === 'k' && g.moveNumber() <= 3 && (mv.to === 'e2' || mv.to === 'e7')) {
     add({ kind: 'bongcloud', targets: [mv.to], title: 'Bongcloud Attack', sub: 'Legendary GM opening', color: '#5b8c5a' })
-  } else if (mv.piece === 'k' && !mv.isKingsideCastle() && !mv.isQueensideCastle() && ((me === 'w' && +mv.to[1] >= 4) || (me === 'b' && +mv.to[1] <= 5))) {
-    add({ kind: 'kingwalk', targets: [mv.to], title: 'King Walk', sub: 'Fearless monarch marches forward', color: '#8b5e34' })
   }
   if (!g.isCheckmate() && !g.inCheck() && mv.piece === 'q' && (!mv.captured || VAL[mv.captured] < 5)) {
     const qAttackers = g.attackers(mv.to, op)
@@ -116,6 +123,6 @@ export function detectFx(g: Chess, mv: Move): Fx[] {
     }
   }
 
-  const order: FxKind[] = ['mate', 'smothered', 'fools', 'scholars', 'backrank', 'stalemate', 'doublecheck', 'royalfork', 'discovered', 'fork', 'skewer', 'pin', 'sniper', 'ram', 'gaze', 'queenfall', 'underpromotion', 'promotion', 'botez', 'bongcloud', 'kingwalk', 'david', 'enpassant', 'castle', 'pig']
+  const order: FxKind[] = ['mate', 'smothered', 'fools', 'scholars', 'backrank', 'stalemate', 'doublecheck', 'royalfork', 'discovered', 'fork', 'skewer', 'pin', 'sniper', 'ram', 'gaze', 'queenfall', 'underpromotion', 'promotion', 'botez', 'bongcloud', 'david', 'enpassant', 'castle']
   return fx.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
 }

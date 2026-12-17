@@ -3,16 +3,22 @@ import { useAuth } from '../store/auth'
 import { SHOP_ITEMS, useShop } from '../store/shop'
 import { usePaperShop } from '../effects/paperBridge'
 import { useElo } from '../store/elo'
+import { PROFILE_FRAMES, TITLE_META, useBadges, type FrameId, type TitleCode } from '../store/badges'
 import { settings } from '../game/useBoardGame'
+import { showToast } from '../components/Toast'
+import { playBuy, playEquip, playError } from '../game/sound'
 import { useLang } from '../i18n'
 import { go } from '../router'
-import { BoltIcon, CoinIcon, CrownIcon, GhostIcon, ItemIcon, SparkIcon, UserIcon } from '../components/Icons'
+import { BoltIcon, CheckIcon, CoinIcon, CrownIcon, GhostIcon, ItemIcon, SparkIcon, TrophyIcon, UserIcon } from '../components/Icons'
+
+const TITLES: (TitleCode | null)[] = [null, 'CT', 'NM', 'FM', 'IM', 'GM']
 
 export default function Profile() {
   const { user, logOut, continueAsGuest } = useAuth()
   const { coins, finisher, captureFx, moveFx, owned } = useShop()
   const paper = usePaperShop()
   const elo = useElo()
+  const badges = useBadges()
   const { lang, t } = useLang()
   const isTh = lang === 'th'
   const [roomCode, setRoomCode] = useState('')
@@ -26,7 +32,20 @@ export default function Profile() {
     go('online', 'room=' + roomCode.trim().toUpperCase())
   }
 
-  // Mini SVG trend chart points for recent Elo history
+  const handleFrame = (id: FrameId, name: string, price: number) => {
+    if (badges.ownedFrames.includes(id)) {
+      badges.equipFrame(id)
+      playEquip()
+      showToast(isTh ? `สวมใส่กรอบ "${name}" แล้ว` : `Equipped frame "${name}"`)
+    } else if (badges.buyFrame(id)) {
+      playBuy()
+      showToast(isTh ? `ปลดล็อกและใส่กรอบ "${name}" แล้ว!` : `Unlocked & equipped "${name}"!`)
+    } else {
+      playError()
+      showToast(isTh ? `เหรียญหมึกไม่พอ (ต้องการ ${price})` : `Not enough Ink Coins (need ${price})`)
+    }
+  }
+
   const pts = elo.history.map((h) => h.rating)
   const minR = pts.length ? Math.min(100, ...pts) : 800
   const maxR = pts.length ? Math.max(1200, ...pts) : 1400
@@ -39,38 +58,117 @@ export default function Profile() {
     })
     .join(' ')
 
+  const titleMeta = badges.title ? TITLE_META[badges.title] : null
+
   return (
     <div className="page">
       <div className="shop-head">
-        <div className="auth-profile" style={{ padding: '14px 18px', position: 'relative' }}>
+        <div className="auth-profile" style={{ padding: '16px 20px', position: 'relative' }}>
           <div className="tape" />
-          <div className="auth-avatar">{user?.isGuest ? <GhostIcon size={34} /> : <UserIcon size={34} />}</div>
+          <div className={`avatar-frame lg frame-${badges.equippedFrame}`}>
+            {user?.isGuest ? <GhostIcon size={36} /> : <UserIcon size={36} />}
+          </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {titleMeta && (
+                <span className="title-badge" style={{ color: titleMeta.color, background: titleMeta.bg, borderColor: titleMeta.color }}>
+                  {titleMeta.code}
+                </span>
+              )}
               <h2 className="hand" style={{ margin: 0, fontSize: '2.2rem' }}>{user ? user.name : 'Guest Sketcher'}</h2>
               <span className={`rank-badge ${elo.tier.isHighElo ? 'high-elo-glow' : ''}`} style={{ color: elo.tier.color, background: elo.tier.bg, borderColor: elo.tier.color }}>
                 <b>{elo.tier.code}</b> {isTh ? elo.tier.nameTh : elo.tier.nameEn}
               </span>
+              {badges.fairPlayVerified && (
+                <span className="fair-badge">
+                  <CheckIcon size={12} /> {isTh ? 'Fair-Play Verified' : 'Fair-Play Verified'}
+                </span>
+              )}
             </div>
-            <div className="shop-cat">
+            <div className="shop-cat" style={{ marginTop: 4 }}>
               {user ? (user.isGuest ? t('auth_guest_badge') : user.email) + ` · UID: ${user.uid.slice(0, 8)}` : (isTh ? 'บัญชีท้องถิ่น (ยังไม่ล็อกอิน)' : 'Local Profile (Not signed in)')}
             </div>
           </div>
         </div>
-        {user ? (
-          <button onClick={() => logOut().then(() => go('home'))}>{t('auth_signout')}</button>
-        ) : (
-          <div className="row" style={{ flex: 'none' }}>
-            <button className="on" onClick={() => go('login')}>{t('auth_login')}</button>
-            <button onClick={() => continueAsGuest()}><GhostIcon size={15} /> {t('auth_guest')}</button>
-          </div>
-        )}
+        <div className="row" style={{ flex: 'none' }}>
+          <button onClick={() => go('leaderboard')}><TrophyIcon size={15} /> {isTh ? 'อันดับเซิร์ฟเวอร์' : 'Leaderboard'}</button>
+          {user ? (
+            <button onClick={() => logOut().then(() => go('home'))}>{t('auth_signout')}</button>
+          ) : (
+            <>
+              <button className="on" onClick={() => go('login')}>{t('auth_login')}</button>
+              <button onClick={() => continueAsGuest()}><GhostIcon size={15} /> {t('auth_guest')}</button>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="stats" style={{ marginBottom: 16 }}>
         <div><b><BoltIcon size={18} /> {elo.formatted}</b>{t('pz_rating')} ({elo.wins}W / {elo.draws}D / {elo.losses}L)</div>
         <div><b>{pzRating}</b>Puzzle {t('pz_rating')} (Peak Elo: {elo.peakRating})</div>
         <div><b><CoinIcon size={18} /> {coins}</b>{t('ink_coins')}</div>
+      </div>
+
+      {/* Title Badges & Profile Frames Showcase */}
+      <div className="shop-card" style={{ marginBottom: 16, position: 'relative' }}>
+        <div className="tape r" />
+        <b><CrownIcon size={16} /> {isTh ? 'กรอบโปรไฟล์ & ป้ายตำแหน่ง (Profile Frames & Titles)' : 'Profile Frames & Server Title Badges'}</b>
+        <p style={{ marginBottom: 8 }}>
+          {isTh
+            ? 'เลือกกรอบโปรไฟล์สุดยูนีก และทดลองป้ายตำแหน่งระดับมาสเตอร์ (GM, IM, FM, NM) หรือป้ายครีเอเตอร์ (CT)'
+            : 'Equip sketchbook profile frames and preview official server title badges (GM, IM, FM, NM, CT Creator).'}
+        </p>
+        <div className="row" style={{ marginBottom: 10 }}>
+          {TITLES.map((code) => {
+            const tm = code ? TITLE_META[code] : null
+            const active = badges.title === code
+            return (
+              <button
+                key={code || 'none'}
+                className={active ? 'on' : ''}
+                style={{ flex: 'none', padding: '5px 12px', fontSize: '.84rem' }}
+                onClick={() => {
+                  badges.setTitleBadge(code)
+                  playEquip()
+                  showToast(tm ? `Badge: ${tm.code} (${tm.label[isTh ? 'th' : 'en']})` : (isTh ? 'นำป้ายออกแล้ว' : 'Title badge cleared'))
+                }}
+              >
+                {tm ? `${tm.code} · ${tm.label[isTh ? 'th' : 'en']}` : (isTh ? 'ไม่ใส่ป้าย' : 'No Title')}
+              </button>
+            )
+          })}
+        </div>
+        <div className="frame-grid">
+          {PROFILE_FRAMES.map((fr) => {
+            const isOwned = badges.ownedFrames.includes(fr.id)
+            const eq = badges.equippedFrame === fr.id
+            const name = fr.name[isTh ? 'th' : 'en']
+            return (
+              <div key={fr.id} className={`frame-item ${eq ? 'equipped' : ''}`}>
+                <div className={`avatar-frame md frame-${fr.id}`}>
+                  <UserIcon size={24} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <b>{name}</b>
+                    <span className={`tag ${fr.rarity}`}>{fr.rarity}</span>
+                  </div>
+                  <div style={{ fontSize: '.8rem', opacity: .75 }}>{fr.desc[isTh ? 'th' : 'en']}</div>
+                </div>
+                <button
+                  className={eq ? 'on' : isOwned ? '' : 'on'}
+                  disabled={eq}
+                  style={{ flex: 'none' }}
+                  onClick={() => handleFrame(fr.id, name, fr.price)}
+                >
+                  {eq ? <><CheckIcon size={13} /> {t('shop_btn_equipped')}</>
+                    : isOwned ? t('shop_btn_equip')
+                    : <><CoinIcon size={13} /> {fr.price}</>}
+                </button>
+              </div>
+            )
+          })}
+        </div>
       </div>
 
       <div className="online-lobby" style={{ maxWidth: '100%' }}>
@@ -117,7 +215,7 @@ export default function Profile() {
         </div>
 
         <div className="shop-card">
-          <b><SparkIcon size={15} /> {isTh ? 'ชุดเอฟเฟกต์ที่สวมใส่อยู่' : 'Equipped Ink & Canvas Effects'} ({owned.length + paper.owned.length})</b>
+          <b><SparkIcon size={15} /> {isTh ? 'ชุดเอฟเฟกต์ส่วนตัวของคุณ (เห็นเฉพาะฝั่งคุณเดิน)' : 'Your Personal Move Effects'} ({owned.length + paper.owned.length})</b>
           <div className="equipped-list">
             <div><ItemIcon id={finisher} size={18} /> <b>Cutscene:</b> {itemName(finisher)}</div>
             <div><ItemIcon id={captureFx} size={18} /> <b>SVG Capture:</b> {itemName(captureFx)}</div>

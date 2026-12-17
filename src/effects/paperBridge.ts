@@ -27,6 +27,7 @@ export interface PaperMovePayload {
   winner?: 'w' | 'b'
   castle?: { rook: { from: Square; to: Square } }
   promotion?: boolean
+  loadoutOverride?: Partial<Record<PaperSlot, string>>
   key: number
 }
 

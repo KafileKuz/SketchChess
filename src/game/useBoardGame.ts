@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Chess, type Move, type Square } from 'chess.js'
 import type { PieceCode } from '../chess/pieces'
 import { detectFx, type Fx } from '../effects/tactics'
-import type { PaperMovePayload } from '../effects/paperBridge'
+import type { PaperMovePayload, PaperSlot } from '../effects/paperBridge'
 import { sfx } from './sound'
 
 export const settings = {
@@ -18,14 +18,26 @@ export interface SpecialCaptureEvent {
   key: number
 }
 
+export interface ActorFxOptions {
+  isLocalPlayer?: boolean
+  paperLoadout?: Partial<Record<PaperSlot, string>>
+}
+
+const DEFAULT_OPPONENT_PAPER: Partial<Record<PaperSlot, string>> = {
+  trail: 'inkTrail',
+  land: 'outlineSquare',
+  capture: 'inkSplat',
+  mate: 'mateRip',
+}
+
 /** Shared chess state + move/capture/tactic flourish detection used by every board page. */
 export function useBoardGame(startFen?: string) {
   const game = useRef(new Chess(startFen))
   const [fen, setFen] = useState(game.current.fen())
   const [fx, setFx] = useState<Fx | null>(null)
   const [fxKey, setFxKey] = useState(0)
-  const [moveFxEvent, setMoveFxEvent] = useState<{ from: Square; to: Square; key: number } | null>(null)
-  const [capFxEvent, setCapFxEvent] = useState<{ sq: Square; key: number } | null>(null)
+  const [moveFxEvent, setMoveFxEvent] = useState<{ from: Square; to: Square; key: number; useDefault?: boolean } | null>(null)
+  const [capFxEvent, setCapFxEvent] = useState<{ sq: Square; key: number; useDefault?: boolean } | null>(null)
   const [paperMoveEvent, setPaperMoveEvent] = useState<PaperMovePayload | null>(null)
   const [specialCapture, setSpecialCapture] = useState<SpecialCaptureEvent | null>(null)
   const fxTimer = useRef(0)
@@ -46,7 +58,7 @@ export function useBoardGame(startFen?: string) {
 
   const needsPromo = (from: Square, to: Square) => g.moves({ square: from, verbose: true }).some((m) => m.to === to && m.promotion)
 
-  const play = (m: { from: string; to: string; promotion?: string } | string): Move | null => {
+  const play = (m: { from: string; to: string; promotion?: string } | string, actorOpts?: ActorFxOptions): Move | null => {
     try {
       const mv = g.move(m as never)
       const nextPieces: { sq: Square; code: PieceCode }[] = []
@@ -55,6 +67,7 @@ export function useBoardGame(startFen?: string) {
 
       setFen(g.fen())
       const list = detectFx(g, mv)
+      const isLocal = actorOpts?.isLocalPlayer !== false
       sfx(mv, g, list[0]?.kind)
 
       const fxMode = settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full')
@@ -64,7 +77,6 @@ export function useBoardGame(startFen?: string) {
       if (fxEnabled) {
         const k = Date.now() + Math.random()
 
-        // PaperFX 2D Canvas payload
         let castle: { rook: { from: Square; to: Square } } | undefined
         if (mv.isKingsideCastle()) {
           const r = mv.color === 'w' ? '1' : '8'
@@ -73,6 +85,8 @@ export function useBoardGame(startFen?: string) {
           const r = mv.color === 'w' ? '1' : '8'
           castle = { rook: { from: ('a' + r) as Square, to: ('d' + r) as Square } }
         }
+
+        const loadoutOverride = actorOpts?.paperLoadout ?? (!isLocal ? DEFAULT_OPPONENT_PAPER : undefined)
 
         if (!fxMinimal) {
           setPaperMoveEvent({
@@ -88,20 +102,20 @@ export function useBoardGame(startFen?: string) {
             winner: g.isCheckmate() ? mv.color : undefined,
             castle,
             promotion: !!mv.promotion,
+            loadoutOverride,
             key: k,
           })
         }
 
         clearTimeout(moveTimer.current)
-        setMoveFxEvent({ from: mv.from, to: mv.to, key: k })
+        setMoveFxEvent({ from: mv.from, to: mv.to, key: k, useDefault: !isLocal })
         moveTimer.current = window.setTimeout(() => setMoveFxEvent(null), 900)
 
         if (mv.captured && !g.isCheckmate()) {
           clearTimeout(capTimer.current)
-          setCapFxEvent({ sq: mv.to, key: k })
+          setCapFxEvent({ sq: mv.to, key: k, useDefault: !isLocal })
           capTimer.current = window.setTimeout(() => setCapFxEvent(null), 1300)
 
-          // Special capture cutscene (non-blocking comic strip)
           const specKind: SpecialCaptureEvent['kind'] | null =
             mv.captured === 'q' ? 'queen'
             : mv.isEnPassant() ? 'enpassant'

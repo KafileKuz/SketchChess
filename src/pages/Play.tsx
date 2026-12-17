@@ -15,7 +15,8 @@ import { useLang } from '../i18n'
 import { playCoin, playDraw, playLose, playWin } from '../game/sound'
 import { BookIcon, BotIcon, ChartIcon, FlagIcon, UserIcon } from '../components/Icons'
 
-const LEVELS = [[0, 1], [3, 2], [6, 4], [9, 6], [12, 8], [15, 10], [18, 13], [20, 18]]
+const LEVELS = [[0, 1], [0, 1], [1, 2], [3, 3], [7, 6], [11, 9], [16, 12], [20, 16]]
+const RANDOM_CHANCE = [0.75, 0.45, 0.2, 0, 0, 0, 0, 0]
 const BOT_NAMES = ['Inkling', 'Sketchy', 'Crumple', 'Brushstroke', 'India Ink', 'Atelier', 'Grand Sketch', 'Stockfish 19']
 const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 
@@ -215,16 +216,33 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
     const f = g.fen()
     let cancelled = false
     const t0 = performance.now()
+
+    const playBotMove = (mvSpec: { from: string; to: string; promotion?: string }) => {
+      if (cancelled || g.fen() !== f) return
+      const mv = G.play(mvSpec, { isLocalPlayer: false })
+      if (!mv) return
+      afterMove(mv)
+      const pm = premoveRef.current
+      setPm(null)
+      if (pm) setTimeout(() => { if (G.dests(pm[0]).includes(pm[1])) doMove(pm[0], pm[1]) }, 80)
+    }
+
+    // True beginner levels play human-like random legal moves most of the time
+    if (Math.random() < RANDOM_CHANCE[level]) {
+      const legal = g.moves({ verbose: true })
+      if (legal.length) {
+        const nonMate = legal.filter((m) => !m.san.endsWith('#'))
+        const pool = level === 0 && nonMate.length ? nonMate : legal
+        const pick = pool[Math.floor(Math.random() * pool.length)]
+        const tm = setTimeout(() => playBotMove({ from: pick.from, to: pick.to, promotion: pick.promotion }), 360)
+        return () => { cancelled = true; clearTimeout(tm) }
+      }
+    }
+
     engine.analyse(f, { skill, depth }).then((r) => {
       if (cancelled || g.fen() !== f) return
       setTimeout(() => {
-        if (g.fen() !== f) return
-        const mv = G.play({ from: r.bestmove.slice(0, 2), to: r.bestmove.slice(2, 4), promotion: r.bestmove[4] || undefined })
-        if (!mv) return
-        afterMove(mv)
-        const pm = premoveRef.current
-        setPm(null)
-        if (pm) setTimeout(() => { if (G.dests(pm[0]).includes(pm[1])) doMove(pm[0], pm[1]) }, 80)
+        playBotMove({ from: r.bestmove.slice(0, 2), to: r.bestmove.slice(2, 4), promotion: r.bestmove[4] || undefined })
       }, Math.max(0, 400 - (performance.now() - t0)))
     })
     return () => { cancelled = true }

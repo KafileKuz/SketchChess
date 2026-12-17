@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 export type Route =
   | 'home' | 'bot' | 'local' | 'puzzle' | 'analysis'
-  | 'online' | 'learn' | 'shop' | 'login' | 'signup'
+  | 'online' | 'learn' | 'shop' | 'leaderboard' | 'login' | 'signup'
   | 'profile' | 'premium' | 'settings'
 export const go = (r: Route, q = '') => { location.hash = '/' + r + (q ? '?' + q : '') }
 export function useRoute(): [Route, URLSearchParams] {

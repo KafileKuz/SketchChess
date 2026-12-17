@@ -15,8 +15,7 @@ import {
 import { THEMES, useTheme } from '../store/theme'
 import { useElo } from '../store/elo'
 import { openFirstTimeGuide } from '../components/FirstTimeGuide'
-import { showToast } from '../components/Toast'
-import { BookIcon, GlobeIcon, RefreshIcon, SparkIcon } from '../components/Icons'
+import { BookIcon, GlobeIcon, SparkIcon } from '../components/Icons'
 
 export default function Settings() {
   const { lang, setLang, t } = useLang()
@@ -56,12 +55,6 @@ export default function Settings() {
     setSoundEnabled(sound)
     setAudioVolume(volume / 100)
   }, [premoveOn, autoQueen, confirmResign, liveEval, cutscenes, fxMode, coords, highlightLast, boardShake, effects, sound, uiSounds, volume, animMs])
-
-  const handleResetElo = () => {
-    if (!window.confirm(isTh ? 'รีเซ็ต Elo กลับเป็น 1000? (เริ่มวัดระดับ 10 เกมใหม่)?' : 'Reset Elo back to 1000? (restart 10-game calibration)?')) return
-    elo.resetCalibration()
-    showToast(isTh ? 'รีเซ็ต Elo เป็น 1000? แล้ว' : 'Elo calibration reset to 1000?')
-  }
 
   return (
     <div className="page" style={{ maxWidth: 820 }}>
@@ -141,7 +134,6 @@ export default function Settings() {
           </p>
           <div className="row">
             <button onClick={() => openFirstTimeGuide()}><BookIcon size={14} /> {isTh ? 'เปิดคู่มือมือใหม่ครั้งแรก' : 'Open Beginner Guide'}</button>
-            <button onClick={handleResetElo}><RefreshIcon size={14} /> {isTh ? 'รีเซ็ต Elo เป็น 1000?' : 'Reset Elo to 1000?'}</button>
           </div>
         </div>
       </div>
