@@ -76,24 +76,25 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
     if (baseSec === 0 || g.isGameOver() || timedOut || g.history().length === 0) return
     const id = setInterval(() => {
       const turn = g.turn()
-      setClocks((prev) => {
-        const nextVal = Math.max(0, prev[turn] - 0.25)
-        if (nextVal <= 0) {
-          setTimedOut(turn)
-          const winner: 'w' | 'b' = turn === 'w' ? 'b' : 'w'
-          const title = mode === 'local' ? (winner === 'w' ? t('white_wins') : t('black_wins')) : winner === humanColor ? t('win_title') : t('loss_title')
-          const coins = mode === 'local' || winner === humanColor ? 50 : 10
-          const delta = mode === 'local' || winner === humanColor ? 12 : -8
-          const nextRating = Math.max(400, rating + delta)
-          setRating(nextRating); settings.set('rating', nextRating); addCoins(coins); playCoin()
-          settings.set('lastGame', g.pgn())
-          setGameOverInfo({ title, reason: t('timeout_title'), coins, rating: nextRating, delta })
-        }
-        return { ...prev, [turn]: nextVal }
-      })
+      setClocks((prev) => ({ ...prev, [turn]: Math.max(0, prev[turn] - 0.25) }))
     }, 250)
     return () => clearInterval(id)
-  }, [baseSec, G.fen, timedOut, mode, humanColor])
+  }, [baseSec, G.fen, timedOut])
+
+  useEffect(() => {
+    if (baseSec === 0 || g.isGameOver() || timedOut) return
+    const turn = g.turn()
+    if (clocks[turn] > 0) return
+    setTimedOut(turn)
+    const winner: 'w' | 'b' = turn === 'w' ? 'b' : 'w'
+    const title = mode === 'local' ? (winner === 'w' ? t('white_wins') : t('black_wins')) : winner === humanColor ? t('win_title') : t('loss_title')
+    const coins = mode === 'local' || winner === humanColor ? 50 : 10
+    const delta = mode === 'local' || winner === humanColor ? 12 : -8
+    const nextRating = Math.max(400, rating + delta)
+    setRating(nextRating); settings.set('rating', nextRating); addCoins(coins); playCoin()
+    settings.set('lastGame', g.pgn())
+    setGameOverInfo({ title, reason: t('timeout_title'), coins, rating: nextRating, delta })
+  }, [clocks, baseSec, timedOut, mode, humanColor])
 
   const evaluate = (mv: Move | null, historySnapshot?: string[]) => {
     const run = async () => {
