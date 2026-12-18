@@ -38,6 +38,7 @@ interface Particle {
 }
 
 interface EffectAnim {
+  layer: 'move' | 'capture' | 'tactic' | 'finisher'
   dur: number
   t0: number
   draw: (c: CanvasRenderingContext2D, t: number, dt: number) => void
@@ -230,8 +231,18 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
   let dpr = 1
   let raf = 0
   let lastFrame = 0
+  let lastMoveAt = 0
   let anims: EffectAnim[] = []
   let particles: Particle[] = []
+
+  const readFxMode = (): 'crisp' | 'cinema' | 'minimal' | 'off' => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('mis.fxMode') || '"crisp"')
+      if (raw === 'full') return 'crisp'
+      if (raw === 'crisp' || raw === 'cinema' || raw === 'minimal' || raw === 'off') return raw
+    } catch { /* ignore */ }
+    return 'crisp'
+  }
 
   const layout = () => {
     const w = stageEl.clientWidth || 448
@@ -262,7 +273,7 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
   }
 
   const spawn = (p: Omit<Particle, 'age'>) => {
-    if (particles.length > 320) particles.shift()
+    if (particles.length >= 90) particles.shift()
     particles.push({ ...p, age: 0 })
   }
 
@@ -305,31 +316,31 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
     c.translate(p.x, p.y)
 
     if (p.kind === 'prism') {
-      c.globalCompositeOperation = 'lighter'
       c.rotate(p.rot)
-      const h = ((p.hue ?? 0) + p.age * 280) % 360
+      const jewel = ['#e6396b', '#f4b942', '#18b88c', '#2ca6df', '#8b3fc8']
       const sz = p.size * (1 - k * 0.35)
       c.beginPath()
       c.moveTo(0, -sz)
-      c.lineTo(sz * 0.7, 0)
+      c.lineTo(sz * 0.68, 0)
       c.lineTo(0, sz)
-      c.lineTo(-sz * 0.7, 0)
+      c.lineTo(-sz * 0.68, 0)
       c.closePath()
-      c.fillStyle = `hsl(${h}, 95%, 64%)`
+      c.fillStyle = jewel[Math.floor((p.hue ?? 0) / 72) % jewel.length]
+      c.globalAlpha = a * 0.8
       c.fill()
-      c.strokeStyle = '#ffffff'
-      c.lineWidth = 1
+      c.strokeStyle = '#fff8e8'
+      c.lineWidth = 1.1
       c.stroke()
     } else if (p.kind === 'ember') {
-      c.globalCompositeOperation = 'lighter'
-      const r = p.size * (1 - k * 0.65)
+      const r = p.size * (1 - k * 0.62)
       c.fillStyle = p.color
+      c.globalAlpha = a * 0.85
       c.beginPath()
       c.arc(0, 0, Math.max(1, r), 0, TAU)
       c.fill()
-      c.fillStyle = '#fff9d6'
+      c.fillStyle = '#fff5cf'
       c.beginPath()
-      c.arc(0, 0, Math.max(0.5, r * 0.45), 0, TAU)
+      c.arc(0, 0, Math.max(0.5, r * 0.38), 0, TAU)
       c.fill()
     } else if (p.kind === 'scrap') {
       c.rotate(p.rot)
@@ -427,78 +438,97 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
     if (anims.length || particles.length) raf = requestAnimationFrame(tick)
   }
 
-  const addAnim = (dur: number, draw: EffectAnim['draw'], delay = 0) => {
-    anims.push({ dur, t0: performance.now() + delay, draw })
+  const addAnim = (layer: EffectAnim['layer'], dur: number, draw: EffectAnim['draw'], delay = 0) => {
+    anims.push({ layer, dur, t0: performance.now() + delay, draw })
     startLoop()
   }
 
   /* ==================== 16 MOVE / TRAIL FX ==================== */
   const playMoveFx: StudioVfxInstance['playMoveFx'] = ({ from, to, moveFx, prismatic }) => {
+    const now = performance.now()
+    const rapid = now - lastMoveAt < 680
+    lastMoveAt = now
+    const fxMode = readFxMode()
+    if (fxMode === 'off') return
+    anims = anims.filter((a) => a.layer !== 'move')
+
+    const durMul = rapid ? 0.56 : fxMode === 'cinema' ? 1.05 : 0.76
+    const ptMul = rapid ? 0.35 : fxMode === 'minimal' ? 0.35 : 0.65
+
     const A = sqXY(from)
     const B = sqXY(to)
     const dist = Math.hypot(B.x - A.x, B.y - A.y)
     const ang = Math.atan2(B.y - A.y, B.x - A.x)
-    const h = S * 0.46
+    const h = S * 0.45
 
     if (prismatic) {
-      spawnBurst(B.x, B.y, 12, 'prism', { speed: S * 2.2, size: S * 0.085, life: 0.55, gravity: 0 })
-      addAnim(640, (c, t) => {
-        const a = fade(t, 0.55)
+      const cnt = Math.max(3, Math.round(8 * ptMul))
+      spawnBurst(B.x, B.y, cnt, 'prism', { speed: S * 1.9, size: S * 0.072, life: 0.46, gravity: 0 })
+      addAnim('move', Math.round(420 * durMul), (c, t) => {
+        const a = fade(t, 0.48)
         const grad = c.createLinearGradient(A.x, A.y, B.x, B.y)
-        grad.addColorStop(0, '#ff5f87')
-        grad.addColorStop(0.35, '#ffd166')
-        grad.addColorStop(0.7, '#06d6a0')
-        grad.addColorStop(1, '#4cc9f0')
+        grad.addColorStop(0, '#e6396b')
+        grad.addColorStop(0.35, '#f4b942')
+        grad.addColorStop(0.7, '#18b88c')
+        grad.addColorStop(1, '#2ca6df')
         if (dist > 4) {
-          c.save()
-          c.globalCompositeOperation = 'lighter'
-          drawTaperedCurve(c, A.x, A.y, B.x, B.y, S * 0.2, S * 0.16, '#4cc9f0', a * 0.8, easeOut(seg(t, 0, 0.4)))
-          c.restore()
+          drawTaperedCurve(c, A.x, A.y, B.x, B.y, S * 0.14, S * 0.09, '#2ca6df', a * 0.5, easeOut(seg(t, 0, 0.42)))
         }
         const sc = easeOut(seg(t, 0, 0.35))
+        const r = h * lerp(1.08, 0.96, sc)
+        const arm = r * 0.36
         c.save()
         c.translate(B.x, B.y)
-        c.globalAlpha = a
+        c.globalAlpha = a * 0.9
         c.strokeStyle = grad
-        c.lineWidth = 3.2
-        c.strokeRect(-h * sc, -h * sc, h * 2 * sc, h * 2 * sc)
-        drawHandStar(c, h * 0.72, -h * 0.72, S * 0.18 * (1 - seg(t, 0.4, 1) * 0.5), '#ffd166', a, t * 4)
+        c.lineWidth = 2.2
+        c.lineCap = 'round'
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          c.beginPath()
+          c.moveTo(sx * r, sy * (r - arm))
+          c.lineTo(sx * r, sy * r)
+          c.lineTo(sx * (r - arm), sy * r)
+          c.stroke()
+        }
+        drawHandStar(c, r * 0.72, -r * 0.72, S * 0.12 * (1 - seg(t, 0.4, 1) * 0.5), '#f4b942', a, t * 3.5)
         c.restore()
       })
       return
     }
 
-    if (moveFx === 'gold_leaf') spawnBurst(B.x, B.y, 10, 'ember', { speed: S * 1.9, size: S * 0.06, colors: ['#ffd166', '#e8c35a'], life: 0.5, gravity: -S * 0.8 })
-    else if (moveFx === 'chalk_dust') spawnBurst(B.x, B.y, 12, 'dust', { speed: S * 1.6, size: S * 0.065, colors: ['#fffaf0', '#efe5cf'], life: 0.45, gravity: 0 })
-    else if (moveFx === 'crimson_ink' || moveFx === 'wax_seal') spawnBurst(B.x, B.y, 6, 'ink', { speed: S * 1.8, size: S * 0.055, colors: ['#c8321e'], life: 0.4, gravity: S })
+    if (!rapid) {
+      if (moveFx === 'gold_leaf') spawnBurst(B.x, B.y, Math.round(7 * ptMul), 'ember', { speed: S * 1.5, size: S * 0.05, colors: ['#c48f27', '#f4b942'], life: 0.42, gravity: -S * 0.6 })
+      else if (moveFx === 'chalk_dust') spawnBurst(B.x, B.y, Math.round(8 * ptMul), 'dust', { speed: S * 1.4, size: S * 0.05, colors: ['#faf5e8', '#e9dfc9'], life: 0.38, gravity: 0 })
+      else if (moveFx === 'crimson_ink' || moveFx === 'wax_seal') spawnBurst(B.x, B.y, Math.round(5 * ptMul), 'ink', { speed: S * 1.5, size: S * 0.045, colors: ['#b8402a'], life: 0.34, gravity: S * 0.8 })
+    }
 
-    addAnim(580, (c, t) => {
-      const a = fade(t, 0.52)
+    addAnim('move', Math.round(380 * durMul), (c, t) => {
+      const a = fade(t, 0.46)
       const p = easeOut(seg(t, 0, 0.45))
 
       switch (moveFx) {
         case 'calligraphy_trail':
         case 'charcoal_smudge': {
-          const col = moveFx === 'charcoal_smudge' ? 'rgba(60,52,46,0.65)' : '#2a2420'
-          const w = moveFx === 'charcoal_smudge' ? S * 0.24 : S * 0.16
-          drawTaperedCurve(c, A.x, A.y, B.x, B.y, S * 0.22, w, col, a * 0.72, p)
-          c.save(); c.globalAlpha = a * 0.8; c.strokeStyle = col; c.lineWidth = 2.2
-          c.beginPath(); c.arc(B.x, B.y, S * 0.36 * p, 0, TAU); c.stroke(); c.restore()
+          const col = moveFx === 'charcoal_smudge' ? 'rgba(56,48,42,0.5)' : '#211c18'
+          const w = moveFx === 'charcoal_smudge' ? S * 0.13 : S * 0.1
+          if (dist > 4) drawTaperedCurve(c, A.x, A.y, B.x, B.y, S * 0.15, w, col, a * 0.48, p)
+          c.save(); c.globalAlpha = a * 0.65; c.strokeStyle = col; c.lineWidth = 1.6
+          c.beginPath(); c.arc(B.x, B.y, S * 0.34 * p, 0, TAU); c.stroke(); c.restore()
           break
         }
         case 'speed_lines': {
           c.save()
           c.translate(B.x, B.y)
           c.rotate(ang)
-          c.globalAlpha = a
-          c.strokeStyle = '#2a2420'
+          c.globalAlpha = a * 0.72
+          c.strokeStyle = '#211c18'
           c.lineCap = 'round'
-          for (let i = -2; i <= 2; i++) {
-            const len = S * (0.65 + (i % 2 ? 0.35 : 0)) * p
-            c.lineWidth = i === 0 ? 3.2 : 1.8
+          for (let i = -1; i <= 1; i++) {
+            const len = S * (0.5 + (i === 0 ? 0.28 : 0)) * p
+            c.lineWidth = i === 0 ? 2.2 : 1.4
             c.beginPath()
-            c.moveTo(-S * 0.25 - len, i * S * 0.17)
-            c.lineTo(-S * 0.22, i * S * 0.17)
+            c.moveTo(-S * 0.24 - len, i * S * 0.17)
+            c.lineTo(-S * 0.2, i * S * 0.17)
             c.stroke()
           }
           c.restore()
@@ -506,30 +536,30 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
         }
         case 'dotted_path': {
           c.save()
-          c.globalAlpha = a
-          c.strokeStyle = '#2f5d9a'
-          c.lineWidth = 2.5
-          c.setLineDash([5, 6])
+          c.globalAlpha = a * 0.78
+          c.strokeStyle = '#2c588d'
+          c.lineWidth = 1.8
+          c.setLineDash([4, 5])
           c.beginPath()
           c.moveTo(A.x, A.y)
           c.lineTo(lerp(A.x, B.x, p), lerp(A.y, B.y, p))
           c.stroke()
           c.setLineDash([])
           c.beginPath()
-          c.arc(B.x, B.y, h * 0.85 * p, 0, TAU)
+          c.arc(B.x, B.y, h * 0.76 * p, 0, TAU)
           c.stroke()
           c.restore()
           break
         }
         case 'ink_ripple': {
           c.save()
-          c.strokeStyle = '#2a2420'
-          for (let i = 0; i < 3; i++) {
-            const rt = seg(t, i * 0.1, 0.85 + i * 0.05)
-            c.globalAlpha = (1 - rt) * 0.8
-            c.lineWidth = 2.8 * (1 - rt * 0.5)
+          c.strokeStyle = '#211c18'
+          for (let i = 0; i < 2; i++) {
+            const rt = seg(t, i * 0.12, 0.9)
+            c.globalAlpha = (1 - rt) * 0.58
+            c.lineWidth = 2 * (1 - rt * 0.45)
             c.beginPath()
-            c.arc(B.x, B.y, S * (0.18 + rt * 0.58), 0, TAU)
+            c.arc(B.x, B.y, S * (0.16 + rt * 0.42), 0, TAU)
             c.stroke()
           }
           c.restore()
@@ -538,17 +568,17 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
         case 'compass_arc': {
           c.save()
           c.translate(B.x, B.y)
-          c.globalAlpha = a
-          c.strokeStyle = '#2f5d9a'
-          c.lineWidth = 2
+          c.globalAlpha = a * 0.78
+          c.strokeStyle = '#2c588d'
+          c.lineWidth = 1.6
           c.beginPath()
-          c.arc(0, 0, h * 0.92, -Math.PI * 0.5, -Math.PI * 0.5 + TAU * 0.88 * p)
+          c.arc(0, 0, h * 0.85, -Math.PI * 0.5, -Math.PI * 0.5 + TAU * 0.88 * p)
           c.stroke()
           for (let d = 0; d < 8; d++) {
             const ra = (d * Math.PI) / 4
             c.beginPath()
-            c.moveTo(Math.cos(ra) * h * 0.8, Math.sin(ra) * h * 0.8)
-            c.lineTo(Math.cos(ra) * h * 0.98, Math.sin(ra) * h * 0.98)
+            c.moveTo(Math.cos(ra) * h * 0.76, Math.sin(ra) * h * 0.76)
+            c.lineTo(Math.cos(ra) * h * 0.92, Math.sin(ra) * h * 0.92)
             c.stroke()
           }
           c.restore()
@@ -557,12 +587,16 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
         case 'gold_leaf': {
           c.save()
           c.translate(B.x, B.y)
-          c.globalAlpha = a
-          c.strokeStyle = '#c89b2b'
-          c.lineWidth = 3.2
-          c.strokeRect(-h * p, -h * p, h * 2 * p, h * 2 * p)
-          drawHandStar(c, -h * 0.72, -h * 0.72, S * 0.16, '#ffd166', a, t * 5)
-          drawHandStar(c, h * 0.75, h * 0.7, S * 0.12, '#e8c35a', a, -t * 4)
+          c.globalAlpha = a * 0.85
+          c.strokeStyle = '#c48f27'
+          c.lineWidth = 2
+          const r = h * lerp(1.06, 0.94, p)
+          const arm = r * 0.34
+          c.lineCap = 'round'
+          for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            c.beginPath(); c.moveTo(sx * r, sy * (r - arm)); c.lineTo(sx * r, sy * r); c.lineTo(sx * (r - arm), sy * r); c.stroke()
+          }
+          drawHandStar(c, -r * 0.72, -r * 0.72, S * 0.11, '#f4b942', a, t * 4)
           c.restore()
           break
         }
@@ -570,15 +604,15 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
         case 'crimson_ink': {
           c.save()
           c.translate(B.x, B.y)
-          c.globalAlpha = a
-          c.strokeStyle = '#c0452f'
-          c.lineWidth = 3.4
+          c.globalAlpha = a * 0.78
+          c.strokeStyle = '#b8402a'
+          c.lineWidth = 2.2
           c.beginPath()
-          c.arc(0, 0, h * 0.88 * easeBack(seg(t, 0, 0.35)), 0, TAU)
+          c.arc(0, 0, h * 0.82 * easeBack(seg(t, 0, 0.35)), 0, TAU)
           c.stroke()
-          c.lineWidth = 1.6
+          c.lineWidth = 1.2
           c.beginPath()
-          c.arc(0, 0, h * 0.72 * easeBack(seg(t, 0, 0.35)), 0, TAU)
+          c.arc(0, 0, h * 0.66 * easeBack(seg(t, 0, 0.35)), 0, TAU)
           c.stroke()
           c.restore()
           break
@@ -586,12 +620,12 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
         case 'quill_feather': {
           c.save()
           c.translate(B.x, B.y)
-          c.globalAlpha = a
+          c.globalAlpha = a * 0.72
           c.strokeStyle = '#4a392c'
-          c.lineWidth = 2.8
+          c.lineWidth = 2
           c.beginPath()
-          c.moveTo(-h * 0.75, h * 0.5)
-          c.bezierCurveTo(-h * 0.85, -h, h * 0.9, -h, h * 0.75, h * 0.45)
+          c.moveTo(-h * 0.68, h * 0.44)
+          c.bezierCurveTo(-h * 0.78, -h * 0.88, h * 0.82, -h * 0.88, h * 0.68, h * 0.4)
           c.stroke()
           c.restore()
           break
@@ -599,11 +633,11 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
         case 'paper_fold': {
           c.save()
           c.translate(B.x, B.y)
-          c.globalAlpha = a
-          c.fillStyle = '#e8dbbd'
-          c.strokeStyle = '#2a2420'
-          c.lineWidth = 2
-          const f = S * 0.24 * p
+          c.globalAlpha = a * 0.82
+          c.fillStyle = '#e9dfc9'
+          c.strokeStyle = '#211c18'
+          c.lineWidth = 1.6
+          const f = S * 0.2 * p
           c.beginPath(); c.moveTo(h, -h); c.lineTo(h - f, -h); c.lineTo(h, -h + f); c.closePath(); c.fill(); c.stroke()
           c.beginPath(); c.moveTo(-h, h); c.lineTo(-h + f, h); c.lineTo(-h, h - f); c.closePath(); c.fill(); c.stroke()
           c.restore()
@@ -613,32 +647,37 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
         case 'crosshatch_glow': {
           c.save()
           c.translate(B.x, B.y)
-          c.globalAlpha = a * 0.85
+          c.globalAlpha = a * 0.62
           c.strokeStyle = '#3b3530'
-          c.lineWidth = 2
-          c.strokeRect(-h, -h, h * 2, h * 2)
-          for (let i = -2; i <= 2; i++) {
+          c.lineWidth = 1.5
+          for (let i = -1; i <= 1; i++) {
             c.beginPath()
-            c.moveTo(-h * 0.8, i * S * 0.16)
-            c.lineTo(lerp(-h * 0.8, h * 0.8, p), i * S * 0.16 - S * 0.1)
+            c.moveTo(-h * 0.68, i * S * 0.16)
+            c.lineTo(lerp(-h * 0.68, h * 0.68, p), i * S * 0.16 - S * 0.08)
             c.stroke()
           }
           c.restore()
           break
         }
         default: {
-          // Double ink outline + subtle corner ticks
+          if (dist > 4 && fxMode !== 'minimal') {
+            drawTaperedCurve(c, A.x, A.y, B.x, B.y, S * 0.1, S * 0.055, '#64594e', a * 0.3, p)
+          }
           c.save()
           c.translate(B.x, B.y)
-          c.globalAlpha = a
-          const sc = lerp(0.82, 1, p)
-          c.strokeStyle = '#2a2420'
-          c.lineWidth = 2.8
-          c.strokeRect(-h * sc, -h * sc, h * 2 * sc, h * 2 * sc)
-          c.strokeStyle = '#b8452f'
-          c.lineWidth = 1.6
-          c.setLineDash([5, 4])
-          c.strokeRect(-h * 0.84 * sc, -h * 0.84 * sc, h * 1.68 * sc, h * 1.68 * sc)
+          c.globalAlpha = a * 0.8
+          const r = h * lerp(1.08, 0.94, p)
+          const arm = r * 0.35
+          c.strokeStyle = '#211c18'
+          c.lineWidth = 2
+          c.lineCap = 'round'
+          for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            c.beginPath()
+            c.moveTo(sx * r, sy * (r - arm))
+            c.lineTo(sx * r, sy * r)
+            c.lineTo(sx * (r - arm), sy * r)
+            c.stroke()
+          }
           c.restore()
           break
         }
@@ -648,46 +687,54 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
 
   /* ==================== 10 CAPTURE FX (USING REAL PIECE SPRITES!) ==================== */
   const playCaptureFx: StudioVfxInstance['playCaptureFx'] = ({ sq, captureFx, capturedCode, prismatic }) => {
+    const now = performance.now()
+    const rapid = now - lastMoveAt < 680
+    lastMoveAt = now
+    const fxMode = readFxMode()
+    if (fxMode === 'off') return
+    anims = anims.filter((a) => a.layer !== 'move' && a.layer !== 'capture')
+
+    const durMul = rapid ? 0.58 : fxMode === 'cinema' ? 1.05 : 0.74
+    const ptMul = rapid ? 0.38 : fxMode === 'minimal' ? 0.35 : 0.65
+
     const P = sqXY(sq)
     const sprite = getPieceSprite(capturedCode ?? 'bq')
-    const pSize = S * 0.94
+    const pSize = S * 0.9
 
     if (prismatic) {
-      spawnBurst(P.x, P.y, 34, 'prism', { speed: S * 4.6, size: S * 0.12, life: 0.85, gravity: S * 1.4 })
-      addAnim(850, (c, t) => {
-        const split = easeOut(seg(t, 0.05, 0.5)) * S * 0.42
-        const a = fade(t, 0.55)
-        drawTornHalf(c, sprite, P.x, P.y, pSize, Math.PI * 0.25, -1, -split * 0.8, -split * 0.3, -t * 0.6, a, 91, true)
-        drawTornHalf(c, sprite, P.x, P.y, pSize, Math.PI * 0.25, 1, split * 0.8, split * 0.3, t * 0.6, a, 91, true)
-        // Chromatic RGB impact rings + 4-point lens flare
+      spawnBurst(P.x, P.y, Math.max(8, Math.round(18 * ptMul)), 'prism', { speed: S * 3.6, size: S * 0.09, life: 0.68, gravity: S * 1.1 })
+      addAnim('capture', Math.round(680 * durMul), (c, t) => {
+        const split = easeOut(seg(t, 0.04, 0.5)) * S * 0.42
+        const a = fade(t, 0.52)
+        drawTornHalf(c, sprite, P.x, P.y, pSize, Math.PI * 0.25, -1, -split * 0.85, -split * 0.28, -t * 0.5, a, 91, true)
+        drawTornHalf(c, sprite, P.x, P.y, pSize, Math.PI * 0.25, 1, split * 0.85, split * 0.28, t * 0.5, a, 91, true)
         c.save()
-        c.globalCompositeOperation = 'lighter'
-        const rt = seg(t, 0, 0.6)
+        const rt = seg(t, 0, 0.62)
         if (rt < 1) {
-          c.globalAlpha = (1 - rt) * 0.85
-          c.strokeStyle = '#4cc9f0'; c.lineWidth = 4; c.beginPath(); c.arc(P.x, P.y, S * (0.25 + rt * 0.95), 0, TAU); c.stroke()
-          c.strokeStyle = '#ff5f87'; c.lineWidth = 3; c.beginPath(); c.arc(P.x, P.y, S * (0.18 + rt * 0.78), 0, TAU); c.stroke()
+          c.globalAlpha = (1 - rt) * 0.72
+          c.strokeStyle = '#2ca6df'; c.lineWidth = 2.4; c.beginPath(); c.arc(P.x, P.y, S * (0.24 + rt * 0.68), 0, TAU); c.stroke()
+          c.strokeStyle = '#e6396b'; c.lineWidth = 1.8; c.beginPath(); c.arc(P.x, P.y, S * (0.18 + rt * 0.52), 0, TAU); c.stroke()
         }
-        drawHandStar(c, P.x, P.y, S * 0.7 * (1 - seg(t, 0.15, 0.7)), '#ffffff', (1 - seg(t, 0.1, 0.5)) * 0.95, t * 2)
+        drawHandStar(c, P.x, P.y, S * 0.28 * (1 - seg(t, 0.12, 0.7)), '#f4b942', (1 - seg(t, 0.1, 0.55)) * 0.85, t * 2)
         c.restore()
       })
       return
     }
 
     if (captureFx === 'cap_paper_rip' || captureFx === 'cap_scissors') {
-      spawnBurst(P.x, P.y, 20, 'scrap', { speed: S * 3.8, size: S * 0.1, colors: ['#fbf6ea', '#efe5cf', '#b8452f'], life: 0.78 })
+      spawnBurst(P.x, P.y, Math.round(12 * ptMul), 'scrap', { speed: S * 3.1, size: S * 0.085, colors: ['#faf5e8', '#e9dfc9', '#b8402a'], life: 0.62 })
     } else if (captureFx === 'cap_confetti_scrap') {
-      spawnBurst(P.x, P.y, 28, 'scrap', { speed: S * 4.4, size: S * 0.11, colors: ['#c0452f', '#f2c94c', '#2f5d9a', '#5a7d4f', '#fbf6ea'], life: 0.9 })
+      spawnBurst(P.x, P.y, Math.round(16 * ptMul), 'scrap', { speed: S * 3.4, size: S * 0.09, colors: ['#b8402a', '#f4b942', '#2c588d', '#5a7d4f', '#faf5e8'], life: 0.68 })
     } else if (captureFx === 'cap_ink_blot' || captureFx === 'cap_ink_slash') {
-      spawnBurst(P.x, P.y, 18, 'ink', { speed: S * 4.2, size: S * 0.08, colors: captureFx === 'cap_ink_slash' ? ['#c0452f', '#2a2420'] : ['#2a2420'], life: 0.65 })
+      spawnBurst(P.x, P.y, Math.round(10 * ptMul), 'ink', { speed: S * 3.2, size: S * 0.065, colors: captureFx === 'cap_ink_slash' ? ['#b8402a', '#211c18'] : ['#211c18'], life: 0.5 })
     } else if (captureFx === 'cap_eraser') {
-      spawnBurst(P.x, P.y, 16, 'dust', { speed: S * 2.2, size: S * 0.07, colors: ['#f2c2bd', '#fbf6ea'], life: 0.6 })
+      spawnBurst(P.x, P.y, Math.round(10 * ptMul), 'dust', { speed: S * 1.9, size: S * 0.055, colors: ['#e8b6af', '#faf5e8'], life: 0.48 })
     } else if (captureFx === 'cap_stamp_out' || captureFx === 'cap_cross_out') {
-      spawnBurst(P.x, P.y, 10, 'ink', { speed: S * 2.8, size: S * 0.06, colors: ['#c8321e'], life: 0.5 })
+      spawnBurst(P.x, P.y, Math.round(7 * ptMul), 'ink', { speed: S * 2.3, size: S * 0.05, colors: ['#b8402a'], life: 0.42 })
     }
 
-    addAnim(820, (c, t) => {
-      const a = fade(t, 0.6)
+    addAnim('capture', Math.round(640 * durMul), (c, t) => {
+      const a = fade(t, 0.54)
 
       switch (captureFx) {
         case 'cap_ink_slash': {
@@ -818,30 +865,29 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
     const kSize = S * 1.05
 
     if (prismatic) {
-      spawnBurst(T.x, T.y, 56, 'prism', { speed: S * 5.8, size: S * 0.14, life: 1.5, gravity: S * 0.9 })
-      addAnim(2100, (c, t) => {
-        const a = fade(t, 0.72)
-        const split = easeOut(seg(t, 0.1, 0.6)) * S * 0.68
-        drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.25, -1, -split, -split * 0.35, -t * 0.9, a, 77, true)
-        drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.25, 1, split, split * 0.35, t * 0.9, a, 77, true)
+      spawnBurst(T.x, T.y, 32, 'prism', { speed: S * 4.6, size: S * 0.11, life: 1.25, gravity: S * 0.8 })
+      addAnim('finisher', 1500, (c, t) => {
+        const a = fade(t, 0.68)
+        const split = easeOut(seg(t, 0.08, 0.55)) * S * 0.58
+        drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.25, -1, -split, -split * 0.3, -t * 0.75, a, 77, true)
+        drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.25, 1, split, split * 0.3, t * 0.75, a, 77, true)
         c.save()
-        c.globalCompositeOperation = 'lighter'
-        // Dimensional fracture rays + orbiting chromatic shockwaves
-        for (let i = 0; i < 10; i++) {
-          const ang = (i / 10) * TAU + t * 0.5
-          const len = S * (1.2 + Math.sin(i * 3) * 0.6) * easeOut(seg(t, 0, 0.4))
-          c.strokeStyle = `hsl(${(i * 36 + t * 300) % 360}, 95%, 65%)`
-          c.globalAlpha = a * 0.75
-          c.lineWidth = 3.2
+        const jewel = ['#e6396b', '#f4b942', '#18b88c', '#2ca6df', '#8b3fc8']
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * TAU + t * 0.45
+          const len = S * (0.95 + Math.sin(i * 3) * 0.4) * easeOut(seg(t, 0, 0.4))
+          c.strokeStyle = jewel[i % jewel.length]
+          c.globalAlpha = a * 0.68
+          c.lineWidth = 2.2
           c.beginPath(); c.moveTo(T.x, T.y); c.lineTo(T.x + Math.cos(ang) * len, T.y + Math.sin(ang) * len); c.stroke()
         }
-        const rt = seg(t, 0.05, 0.75)
+        const rt = seg(t, 0.04, 0.72)
         if (rt < 1) {
-          c.globalAlpha = (1 - rt) * 0.9
-          c.strokeStyle = '#4cc9f0'; c.lineWidth = 5; c.beginPath(); c.arc(T.x, T.y, S * (0.3 + rt * 2.2), 0, TAU); c.stroke()
-          c.strokeStyle = '#ff5f87'; c.lineWidth = 3.5; c.beginPath(); c.arc(T.x, T.y, S * (0.2 + rt * 1.7), 0, TAU); c.stroke()
+          c.globalAlpha = (1 - rt) * 0.78
+          c.strokeStyle = '#2ca6df'; c.lineWidth = 3; c.beginPath(); c.arc(T.x, T.y, S * (0.28 + rt * 1.5), 0, TAU); c.stroke()
+          c.strokeStyle = '#e6396b'; c.lineWidth = 2; c.beginPath(); c.arc(T.x, T.y, S * (0.2 + rt * 1.1), 0, TAU); c.stroke()
         }
-        drawHandStar(c, T.x, T.y, S * 1.15 * (1 - seg(t, 0.15, 0.85)), '#ffffff', a, t * 3)
+        drawHandStar(c, T.x, T.y, S * 0.45 * (1 - seg(t, 0.15, 0.8)), '#f4b942', a * 0.85, t * 2.5)
         c.restore()
       })
       return
@@ -849,144 +895,128 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
 
     switch (finisher) {
       case 'meteor_mate': {
-        setTimeout(() => spawnBurst(T.x, T.y, 38, 'ember', { speed: S * 5.2, size: S * 0.12, colors: ['#ff6b2c', '#ffd166', '#c8321e'], life: 1.25 }), 360)
-        addAnim(2000, (c, t) => {
+        setTimeout(() => spawnBurst(T.x, T.y, 26, 'ember', { speed: S * 4.5, size: S * 0.095, colors: ['#e05d26', '#f4b942', '#b8402a'], life: 1.0 }), 300)
+        addAnim('finisher', 1550, (c, t) => {
           const hit = seg(t, 0, 0.24)
-          const mx = lerp(T.x - S * 3.2, T.x, easeOut(hit))
-          const my = lerp(T.y - S * 4.2, T.y, easeOut(hit))
+          const mx = lerp(T.x - S * 2.8, T.x, easeOut(hit))
+          const my = lerp(T.y - S * 3.6, T.y, easeOut(hit))
           if (hit < 1) {
-            c.save()
-            c.globalCompositeOperation = 'lighter'
-            drawTaperedCurve(c, mx - S * 1.4, my - S * 1.8, mx, my, 0, S * 0.45, '#ff7b29', 0.9, 1)
-            c.fillStyle = '#ffd166'; c.beginPath(); c.arc(mx, my, S * 0.28, 0, TAU); c.fill()
-            c.restore()
+            drawTaperedCurve(c, mx - S * 1.2, my - S * 1.5, mx, my, 0, S * 0.34, '#e05d26', 0.82, 1)
+            c.fillStyle = '#f4b942'; c.beginPath(); c.arc(mx, my, S * 0.22, 0, TAU); c.fill()
           } else {
             const rt = seg(t, 0.24, 0.88)
-            const a = fade(t, 0.72)
-            drawTornHalf(c, sprite, T.x, T.y, kSize, 0.7, -1, -rt * S * 0.5, rt * S * 0.2, -rt, a, 5)
-            drawTornHalf(c, sprite, T.x, T.y, kSize, 0.7, 1, rt * S * 0.5, -rt * S * 0.2, rt, a, 5)
+            const a = fade(t, 0.68)
+            drawTornHalf(c, sprite, T.x, T.y, kSize, 0.7, -1, -rt * S * 0.46, rt * S * 0.18, -rt, a, 5)
+            drawTornHalf(c, sprite, T.x, T.y, kSize, 0.7, 1, rt * S * 0.46, -rt * S * 0.18, rt, a, 5)
             c.save()
-            c.globalCompositeOperation = 'lighter'
-            c.globalAlpha = (1 - rt) * 0.9
-            c.strokeStyle = '#ff6b2c'; c.lineWidth = 6; c.beginPath(); c.arc(T.x, T.y, S * (0.3 + rt * 1.9), 0, TAU); c.stroke()
-            c.strokeStyle = '#ffd166'; c.lineWidth = 3; c.beginPath(); c.arc(T.x, T.y, S * (0.2 + rt * 1.4), 0, TAU); c.stroke()
+            c.globalAlpha = (1 - rt) * 0.8
+            c.strokeStyle = '#e05d26'; c.lineWidth = 3.5; c.beginPath(); c.arc(T.x, T.y, S * (0.28 + rt * 1.45), 0, TAU); c.stroke()
+            c.strokeStyle = '#f4b942'; c.lineWidth = 2; c.beginPath(); c.arc(T.x, T.y, S * (0.18 + rt * 1.05), 0, TAU); c.stroke()
             c.restore()
           }
         })
         break
       }
       case 'sniper_mate': {
-        setTimeout(() => spawnBurst(T.x, T.y, 26, 'shard', { speed: S * 5.2, size: S * 0.095, colors: ['#c8321e', '#ffd166', '#2a2420'], life: 1.0 }), 700)
-        addAnim(2100, (c, t) => {
-          const a = fade(t, 0.75)
-          const lock = seg(t, 0, 0.35)
-          const fired = t >= 0.38
-          // Sniper rifle + laser sight on source
-          const ang = Math.atan2(T.y - A.y, T.x - A.x)
+        setTimeout(() => spawnBurst(T.x, T.y, 18, 'shard', { speed: S * 4.4, size: S * 0.08, colors: ['#b8402a', '#f4b942', '#211c18'], life: 0.85 }), 580)
+        addAnim('finisher', 1650, (c, t) => {
+          const a = fade(t, 0.72)
+          const lock = seg(t, 0, 0.34)
+          const fired = t >= 0.36
           c.save()
-          c.translate(A.x, A.y); c.rotate(ang); c.globalAlpha = a
-          c.strokeStyle = '#c8321e'; c.lineWidth = fired ? 3.5 : 1.6; c.setLineDash(fired ? [] : [6, 5])
-          c.beginPath(); c.moveTo(S * 0.65, 0); c.lineTo(Math.hypot(T.x - A.x, T.y - A.y), 0); c.stroke()
-          c.setLineDash([])
-          // Rifle silhouette + recoil kick after 0.38
-          const rec = fired ? Math.max(0, 1 - seg(t, 0.38, 0.52)) * S * 0.16 : 0
-          c.translate(-rec, 0)
-          c.fillStyle = '#4a392c'; c.strokeStyle = '#2a2420'; c.lineWidth = 2.2
-          c.fillRect(-S * 0.25, -S * 0.05, S * 0.42, S * 0.12); c.strokeRect(-S * 0.25, -S * 0.05, S * 0.42, S * 0.12)
-          c.lineWidth = 4.2; c.beginPath(); c.moveTo(S * 0.15, 0); c.lineTo(S * 0.75, 0); c.stroke()
-          c.fillStyle = '#2a2420'; c.fillRect(0, -S * 0.17, S * 0.3, S * 0.08)
+          c.strokeStyle = '#b8402a'; c.lineWidth = fired ? 2.6 : 1.5; c.globalAlpha = a * 0.85
+          c.setLineDash(fired ? [] : [5, 5])
+          c.beginPath(); c.moveTo(A.x, A.y); c.lineTo(T.x, T.y); c.stroke()
           c.restore()
 
-          // Scope crosshair on target King
           c.save()
           c.translate(T.x, T.y); c.globalAlpha = a
-          const sr = lerp(S * 1.4, S * 0.64, easeOut(lock))
-          c.rotate(lerp(-1.2, 0, easeOut(lock)))
-          c.strokeStyle = '#c8321e'; c.lineWidth = 3.2
+          const sr = lerp(S * 1.25, S * 0.58, easeOut(lock))
+          c.rotate(lerp(-1.0, 0, easeOut(lock)))
+          c.strokeStyle = '#b8402a'; c.lineWidth = 2.6
           c.beginPath(); c.arc(0, 0, sr, 0, TAU); c.stroke()
-          c.lineWidth = 1.6
-          c.beginPath(); c.arc(0, 0, sr * 0.52, 0, TAU); c.stroke()
-          c.beginPath(); c.moveTo(-sr * 1.25, 0); c.lineTo(sr * 1.25, 0); c.moveTo(0, -sr * 1.25); c.lineTo(0, sr * 1.25); c.stroke()
+          c.lineWidth = 1.4
+          c.beginPath(); c.arc(0, 0, sr * 0.5, 0, TAU); c.stroke()
+          c.beginPath(); c.moveTo(-sr * 1.2, 0); c.lineTo(sr * 1.2, 0); c.moveTo(0, -sr * 1.2); c.lineTo(0, sr * 1.2); c.stroke()
           c.restore()
 
           if (fired) {
-            const rt = seg(t, 0.38, 0.9)
-            drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.15, -1, -rt * S * 0.55, rt * S * 0.15, -rt * 0.9, a, 21)
-            drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.15, 1, rt * S * 0.55, -rt * S * 0.15, rt * 0.9, a, 21)
+            const rt = seg(t, 0.36, 0.9)
+            drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.15, -1, -rt * S * 0.5, rt * S * 0.14, -rt * 0.8, a, 21)
+            drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.15, 1, rt * S * 0.5, -rt * S * 0.14, rt * 0.8, a, 21)
           }
         })
         break
       }
       case 'lightning_mate': {
-        const bolt1 = makeBoltPoints(T.x + S * 0.4, -S * 1.2, T.x, T.y, S * 0.75, 11)
-        const bolt2 = makeBoltPoints(T.x - S * 0.35, -S * 1.2, T.x, T.y, S * 0.6, 29)
-        spawnBurst(T.x, T.y, 24, 'ember', { speed: S * 4.5, size: S * 0.09, colors: ['#ffd166', '#ffffff', '#4cc9f0'], life: 0.9, gravity: S * 0.6 })
-        addAnim(1800, (c, t) => {
+        const bolt1 = makeBoltPoints(T.x + S * 0.38, -S * 1.1, T.x, T.y, S * 0.65, 11)
+        const bolt2 = makeBoltPoints(T.x - S * 0.32, -S * 1.1, T.x, T.y, S * 0.52, 29)
+        spawnBurst(T.x, T.y, 18, 'ember', { speed: S * 3.8, size: S * 0.08, colors: ['#f4b942', '#2ca6df'], life: 0.78, gravity: S * 0.6 })
+        addAnim('finisher', 1500, (c, t) => {
           const a = fade(t, 0.65)
           const flash = seg(t, 0, 0.45)
-          drawBolt(c, bolt1, '#f2c94c', 5.5, (1 - flash * 0.75) * a, seg(t, 0, 0.14))
-          drawBolt(c, bolt2, '#4cc9f0', 3.2, (1 - flash * 0.75) * a * 0.85, seg(t, 0.04, 0.2))
+          drawBolt(c, bolt1, '#c48f27', 4, (1 - flash * 0.75) * a, seg(t, 0, 0.14))
+          drawBolt(c, bolt2, '#2ca6df', 2.4, (1 - flash * 0.75) * a * 0.82, seg(t, 0.04, 0.2))
           const sp = easeOut(seg(t, 0.08, 0.65))
-          drawTornHalf(c, sprite, T.x, T.y, kSize, -0.5, -1, -sp * S * 0.5, sp * S * 0.2, -sp * 0.8, a, 4)
-          drawTornHalf(c, sprite, T.x, T.y, kSize, -0.5, 1, sp * S * 0.5, -sp * S * 0.2, sp * 0.8, a, 4)
-          c.save(); c.globalAlpha = (1 - sp) * 0.85; c.strokeStyle = '#ffd166'; c.lineWidth = 4.5; c.beginPath(); c.arc(T.x, T.y, S * (0.3 + sp * 1.4), 0, TAU); c.stroke(); c.restore()
+          drawTornHalf(c, sprite, T.x, T.y, kSize, -0.5, -1, -sp * S * 0.46, sp * S * 0.18, -sp * 0.75, a, 4)
+          drawTornHalf(c, sprite, T.x, T.y, kSize, -0.5, 1, sp * S * 0.46, -sp * S * 0.18, sp * 0.75, a, 4)
+          c.save(); c.globalAlpha = (1 - sp) * 0.78; c.strokeStyle = '#c48f27'; c.lineWidth = 3; c.beginPath(); c.arc(T.x, T.y, S * (0.28 + sp * 1.2), 0, TAU); c.stroke(); c.restore()
         })
         break
       }
       case 'guillotine_paper': {
-        setTimeout(() => spawnBurst(T.x, T.y, 22, 'scrap', { speed: S * 4.0, size: S * 0.1, colors: ['#fbf6ea', '#c8321e'], life: 0.9 }), 320)
-        addAnim(1900, (c, t) => {
+        setTimeout(() => spawnBurst(T.x, T.y, 16, 'scrap', { speed: S * 3.6, size: S * 0.09, colors: ['#faf5e8', '#b8402a'], life: 0.78 }), 280)
+        addAnim('finisher', 1550, (c, t) => {
           const drop = easeOut(seg(t, 0, 0.22))
-          const by = lerp(T.y - S * 2.5, T.y, drop)
-          const a = fade(t, 0.7)
+          const by = lerp(T.y - S * 2.2, T.y, drop)
+          const a = fade(t, 0.68)
           if (t >= 0.22) {
             const sp = easeOut(seg(t, 0.22, 0.72))
-            drawTornHalf(c, sprite, T.x, T.y, kSize, 0, -1, -sp * S * 0.18, -sp * S * 0.55, -sp * 0.5, a, 88)
-            drawTornHalf(c, sprite, T.x, T.y, kSize, 0, 1, sp * S * 0.18, sp * S * 0.55, sp * 0.5, a, 88)
+            drawTornHalf(c, sprite, T.x, T.y, kSize, 0, -1, -sp * S * 0.16, -sp * S * 0.5, -sp * 0.45, a, 88)
+            drawTornHalf(c, sprite, T.x, T.y, kSize, 0, 1, sp * S * 0.16, sp * S * 0.5, sp * 0.45, a, 88)
           } else {
             c.save(); c.drawImage(sprite, T.x - kSize * 0.5, T.y - kSize * 0.5, kSize, kSize); c.restore()
           }
           c.save()
           c.translate(T.x, by); c.globalAlpha = fade(t, 0.55)
-          c.fillStyle = '#e4ddd0'; c.strokeStyle = '#2a2420'; c.lineWidth = 3
-          c.beginPath(); c.moveTo(-S * 0.9, -S * 0.45); c.lineTo(S * 0.9, -S * 0.15); c.lineTo(S * 0.9, S * 0.12); c.lineTo(-S * 0.9, S * 0.12); c.closePath(); c.fill(); c.stroke()
-          c.strokeStyle = '#c8321e'; c.lineWidth = 3; c.beginPath(); c.moveTo(-S * 0.95, 0); c.lineTo(S * 0.95, 0); c.stroke()
+          c.fillStyle = '#e4ddd0'; c.strokeStyle = '#211c18'; c.lineWidth = 2.4
+          c.beginPath(); c.moveTo(-S * 0.8, -S * 0.4); c.lineTo(S * 0.8, -S * 0.14); c.lineTo(S * 0.8, S * 0.1); c.lineTo(-S * 0.8, S * 0.1); c.closePath(); c.fill(); c.stroke()
+          c.strokeStyle = '#b8402a'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(-S * 0.85, 0); c.lineTo(S * 0.85, 0); c.stroke()
           c.restore()
         })
         break
       }
       case 'burn_edge': {
-        spawnBurst(T.x, T.y, 40, 'ember', { speed: S * 2.5, size: S * 0.1, colors: ['#ff5a1f', '#ffa62b', '#ffd166'], life: 1.45, gravity: -S * 1.8 })
-        addAnim(2000, (c, t) => {
-          const a = fade(t, 0.72)
-          const r = S * 0.75 * easeOut(seg(t, 0, 0.5))
+        spawnBurst(T.x, T.y, 26, 'ember', { speed: S * 2.2, size: S * 0.085, colors: ['#e05d26', '#f4b942'], life: 1.15, gravity: -S * 1.5 })
+        addAnim('finisher', 1600, (c, t) => {
+          const a = fade(t, 0.68)
+          const r = S * 0.72 * easeOut(seg(t, 0, 0.5))
           c.save()
           c.globalAlpha = (1 - t * 0.85) * a
           c.drawImage(sprite, T.x - kSize * 0.5, T.y - kSize * 0.5, kSize, kSize)
           c.restore()
           c.save()
-          c.translate(T.x, T.y); c.globalAlpha = a
-          c.strokeStyle = '#3b1e0d'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke()
-          c.globalCompositeOperation = 'lighter'
-          c.strokeStyle = '#ff6b2c'; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, r * 0.96, 0, TAU); c.stroke()
+          c.translate(T.x, T.y); c.globalAlpha = a * 0.9
+          c.strokeStyle = '#3b1e0d'; c.lineWidth = 7; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke()
+          c.strokeStyle = '#e05d26'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, r * 0.96, 0, TAU); c.stroke()
           c.restore()
         })
         break
       }
       case 'black_hole_ink': {
-        spawnBurst(T.x, T.y, 26, 'ink', { speed: -S * 2.2, size: S * 0.08, colors: ['#2a2420', '#7a3380'], life: 1.1, gravity: 0 })
-        addAnim(1900, (c, t) => {
-          const a = fade(t, 0.7)
+        spawnBurst(T.x, T.y, 18, 'ink', { speed: -S * 2.0, size: S * 0.075, colors: ['#211c18', '#7a3380'], life: 0.95, gravity: 0 })
+        addAnim('finisher', 1550, (c, t) => {
+          const a = fade(t, 0.68)
           const suck = seg(t, 0, 0.75)
           c.save()
-          c.translate(T.x, T.y); c.rotate(suck * 12); c.scale(1 - suck * 0.92, 1 - suck * 0.92); c.globalAlpha = 1 - suck
+          c.translate(T.x, T.y); c.rotate(suck * 11); c.scale(1 - suck * 0.92, 1 - suck * 0.92); c.globalAlpha = 1 - suck
           c.drawImage(sprite, -kSize * 0.5, -kSize * 0.5, kSize, kSize)
           c.restore()
           c.save()
-          c.translate(T.x, T.y); c.rotate(-t * 9); c.globalAlpha = a
-          c.fillStyle = '#2a2420'; c.beginPath(); c.arc(0, 0, S * 0.35 * (1 - seg(t, 0.7, 1)), 0, TAU); c.fill()
-          c.strokeStyle = '#fbf6ea'; c.lineWidth = 3; c.setLineDash([10, 6])
-          c.beginPath(); c.arc(0, 0, S * 0.72, 0, TAU); c.stroke()
+          c.translate(T.x, T.y); c.rotate(-t * 8); c.globalAlpha = a
+          c.fillStyle = '#211c18'; c.beginPath(); c.arc(0, 0, S * 0.32 * (1 - seg(t, 0.7, 1)), 0, TAU); c.fill()
+          c.strokeStyle = '#faf5e8'; c.lineWidth = 2.4; c.setLineDash([8, 6])
+          c.beginPath(); c.arc(0, 0, S * 0.65, 0, TAU); c.stroke()
           c.restore()
         })
         break
@@ -995,30 +1025,30 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
       case 'origami_crush':
       case 'ink_splat': {
         const isCrown = finisher === 'crown_shatter'
-        spawnBurst(T.x, T.y, 32, isCrown ? 'shard' : 'ink', {
-          speed: S * 4.5,
-          size: S * 0.11,
-          colors: isCrown ? ['#ffd166', '#b8862b', '#2a2420'] : ['#2a2420', '#b8452f'],
-          life: 1.1,
+        spawnBurst(T.x, T.y, 22, isCrown ? 'shard' : 'ink', {
+          speed: S * 4.0,
+          size: S * 0.095,
+          colors: isCrown ? ['#f4b942', '#b8862b', '#211c18'] : ['#211c18', '#b8402a'],
+          life: 0.95,
         })
-        addAnim(1850, (c, t) => {
-          const a = fade(t, 0.68)
+        addAnim('finisher', 1500, (c, t) => {
+          const a = fade(t, 0.65)
           const rt = easeOut(seg(t, 0.05, 0.65))
-          drawTornHalf(c, sprite, T.x, T.y, kSize, 0.4, -1, -rt * S * 0.5, rt * S * 0.25, -rt, a, 53)
-          drawTornHalf(c, sprite, T.x, T.y, kSize, 0.4, 1, rt * S * 0.5, -rt * S * 0.25, rt, a, 53)
-          c.save(); c.globalAlpha = (1 - rt) * 0.9; c.strokeStyle = isCrown ? '#ffd166' : '#c0452f'; c.lineWidth = 4.5
-          c.beginPath(); c.arc(T.x, T.y, S * (0.3 + rt * 1.4), 0, TAU); c.stroke(); c.restore()
+          drawTornHalf(c, sprite, T.x, T.y, kSize, 0.4, -1, -rt * S * 0.46, rt * S * 0.22, -rt, a, 53)
+          drawTornHalf(c, sprite, T.x, T.y, kSize, 0.4, 1, rt * S * 0.46, -rt * S * 0.22, rt, a, 53)
+          c.save(); c.globalAlpha = (1 - rt) * 0.85; c.strokeStyle = isCrown ? '#f4b942' : '#b8402a'; c.lineWidth = 3.2
+          c.beginPath(); c.arc(T.x, T.y, S * (0.28 + rt * 1.2), 0, TAU); c.stroke(); c.restore()
         })
         break
       }
       case 'paper_rip':
       default: {
-        spawnBurst(T.x, T.y, 30, 'scrap', { speed: S * 4.8, size: S * 0.12, colors: ['#fbf6ea', '#efe5cf', '#c8321e'], life: 1.25 })
-        addAnim(1950, (c, t) => {
-          const a = fade(t, 0.72)
-          const sp = easeOut(seg(t, 0.06, 0.62)) * S * 0.65
-          drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.46, -1, -sp, sp * 0.15, -sp / S * 0.45, a, 101)
-          drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.46, 1, sp, -sp * 0.15, sp / S * 0.45, a, 101)
+        spawnBurst(T.x, T.y, 22, 'scrap', { speed: S * 4.2, size: S * 0.1, colors: ['#faf5e8', '#e9dfc9', '#b8402a'], life: 1.05 })
+        addAnim('finisher', 1550, (c, t) => {
+          const a = fade(t, 0.68)
+          const sp = easeOut(seg(t, 0.06, 0.62)) * S * 0.58
+          drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.46, -1, -sp, sp * 0.15, -sp / S * 0.4, a, 101)
+          drawTornHalf(c, sprite, T.x, T.y, kSize, Math.PI * 0.46, 1, sp, -sp * 0.15, sp / S * 0.4, a, 101)
         })
         break
       }
@@ -1027,58 +1057,60 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
 
   /* ==================== REFINED TACTIC FLOURISHES ==================== */
   const playTacticFx: StudioVfxInstance['playTacticFx'] = ({ fx, prismatic }) => {
-    // Checkmate uses playFinisherFx separately so don't duplicate
     if (['mate', 'smothered', 'backrank', 'scholars', 'fools'].includes(fx.kind)) return
+    const fxMode = readFxMode()
+    if (fxMode === 'off') return
+    const rapid = performance.now() - lastMoveAt < 680
+    if (!['promotion', 'underpromotion'].includes(fx.kind) && (rapid || fxMode === 'minimal')) return
+
     const src = sqXY(fx.src)
     const T = fx.targets.map(sqXY)
-    const col = prismatic ? '#4cc9f0' : fx.color
+    const col = prismatic ? '#2ca6df' : fx.color
 
     if (fx.kind === 'promotion' || fx.kind === 'underpromotion') {
-      spawnBurst(T[0].x, T[0].y, 18, 'ember', { speed: S * 3.0, size: S * 0.08, colors: ['#ffd166', '#ffffff'], life: 0.9, gravity: -S * 1.4 })
+      spawnBurst(T[0].x, T[0].y, 12, 'ember', { speed: S * 2.4, size: S * 0.065, colors: ['#f4b942', '#faf5e8'], life: 0.72, gravity: -S * 1.1 })
     } else if (fx.kind === 'queenfall' || fx.kind === 'david') {
-      spawnBurst(T[0].x, T[0].y, 16, 'shard', { speed: S * 3.5, size: S * 0.09, colors: [col, '#ffd166'], life: 0.75 })
+      spawnBurst(T[0].x, T[0].y, 10, 'shard', { speed: S * 2.8, size: S * 0.075, colors: [col, '#f4b942'], life: 0.6 })
     }
 
-    addAnim(1500, (c, t) => {
-      const a = fade(t, 0.68)
+    addAnim('tactic', fxMode === 'cinema' ? 1200 : 860, (c, t) => {
+      const a = fade(t, 0.62)
       const p = easeOut(seg(t, 0, 0.35))
 
       switch (fx.kind) {
         case 'sniper': {
-          const ang = Math.atan2(T[0].y - src.y, T[0].x - src.x)
-          c.save(); c.translate(src.x, src.y); c.rotate(ang); c.globalAlpha = a
-          c.strokeStyle = col; c.lineWidth = 2.2; c.setLineDash([7, 5])
-          c.beginPath(); c.moveTo(S * 0.65, 0); c.lineTo(Math.hypot(T[0].x - src.x, T[0].y - src.y) * p, 0); c.stroke()
-          c.setLineDash([])
-          c.fillStyle = '#4a392c'; c.strokeStyle = '#2a2420'; c.lineWidth = 2
-          c.fillRect(-S * 0.2, -S * 0.05, S * 0.38, S * 0.11); c.strokeRect(-S * 0.2, -S * 0.05, S * 0.38, S * 0.11)
-          c.lineWidth = 3.8; c.beginPath(); c.moveTo(S * 0.16, 0); c.lineTo(S * 0.72, 0); c.stroke()
+          c.save()
+          c.strokeStyle = col; c.lineWidth = 1.6; c.globalAlpha = a * 0.78; c.setLineDash([5, 5])
+          c.beginPath(); c.moveTo(src.x, src.y); c.lineTo(lerp(src.x, T[0].x, p), lerp(src.y, T[0].y, p)); c.stroke()
           c.restore()
 
-          c.save(); c.translate(T[0].x, T[0].y); c.globalAlpha = a
-          const sr = lerp(S * 1.1, S * 0.56, p)
-          c.strokeStyle = col; c.lineWidth = 2.8
+          c.save(); c.translate(T[0].x, T[0].y); c.globalAlpha = a * 0.88
+          const sr = lerp(S * 0.92, S * 0.48, p)
+          c.rotate(lerp(-0.6, 0, p))
+          c.strokeStyle = col; c.lineWidth = 2
           c.beginPath(); c.arc(0, 0, sr, 0, TAU); c.stroke()
-          c.beginPath(); c.moveTo(-sr * 1.2, 0); c.lineTo(sr * 1.2, 0); c.moveTo(0, -sr * 1.2); c.lineTo(0, sr * 1.2); c.stroke()
+          c.lineWidth = 1.2
+          c.beginPath(); c.moveTo(-sr * 1.18, 0); c.lineTo(-sr * 0.55, 0); c.moveTo(sr * 0.55, 0); c.lineTo(sr * 1.18, 0)
+          c.moveTo(0, -sr * 1.18); c.lineTo(0, -sr * 0.55); c.moveTo(0, sr * 0.55); c.lineTo(0, sr * 1.18); c.stroke()
           c.restore()
           break
         }
         case 'fork':
         case 'royalfork': {
           T.forEach((tg, i) => {
-            drawTaperedCurve(c, src.x, src.y, tg.x, tg.y, (i % 2 ? 1 : -1) * S * 0.26, 4.5, fx.kind === 'royalfork' ? '#b8862b' : col, a, p)
-            c.save(); c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = 3.2
-            c.beginPath(); c.arc(tg.x, tg.y, S * 0.44 * p, 0, TAU); c.stroke(); c.restore()
+            drawTaperedCurve(c, src.x, src.y, tg.x, tg.y, (i % 2 ? 1 : -1) * S * 0.2, 2.8, fx.kind === 'royalfork' ? '#c48f27' : col, a * 0.78, p)
+            c.save(); c.globalAlpha = a * 0.8; c.strokeStyle = col; c.lineWidth = 2.2
+            c.beginPath(); c.arc(tg.x, tg.y, S * 0.4 * p, 0, TAU); c.stroke(); c.restore()
           })
           break
         }
         case 'pin':
         case 'skewer': {
           const end = T[1] ?? T[0]
-          drawTaperedCurve(c, src.x, src.y, end.x, end.y, 0, 4.2, col, a, p)
+          drawTaperedCurve(c, src.x, src.y, end.x, end.y, 0, 2.6, col, a * 0.78, p)
           T.forEach((tg) => {
-            c.save(); c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = 3
-            c.beginPath(); c.arc(tg.x, tg.y, S * 0.42 * p, 0, TAU); c.stroke(); c.restore()
+            c.save(); c.globalAlpha = a * 0.8; c.strokeStyle = col; c.lineWidth = 2.2
+            c.beginPath(); c.arc(tg.x, tg.y, S * 0.38 * p, 0, TAU); c.stroke(); c.restore()
           })
           break
         }
@@ -1086,33 +1118,32 @@ export function attachStudioVfx(stageEl: HTMLElement, initialFlipped = false): S
         case 'doublecheck': {
           const origins = fx.kind === 'doublecheck' ? [src, ...T.slice(1)] : [src]
           origins.forEach((o) => {
-            drawTaperedCurve(c, o.x, o.y, T[0].x, T[0].y, 0, 6.5, col, a * 0.9, p)
+            drawTaperedCurve(c, o.x, o.y, T[0].x, T[0].y, 0, 3.6, col, a * 0.78, p)
           })
-          c.save(); c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = 3.5
-          c.beginPath(); c.arc(T[0].x, T[0].y, S * 0.56 * p, 0, TAU); c.stroke(); c.restore()
+          c.save(); c.globalAlpha = a * 0.82; c.strokeStyle = col; c.lineWidth = 2.4
+          c.beginPath(); c.arc(T[0].x, T[0].y, S * 0.5 * p, 0, TAU); c.stroke(); c.restore()
           break
         }
         case 'promotion':
         case 'underpromotion': {
           c.save()
-          c.globalCompositeOperation = 'lighter'
-          c.globalAlpha = a * 0.55
-          const grad = c.createLinearGradient(0, T[0].y - S * 1.4, 0, T[0].y + S * 0.4)
+          c.globalAlpha = a * 0.36
+          const grad = c.createLinearGradient(0, T[0].y - S * 1.1, 0, T[0].y + S * 0.35)
           grad.addColorStop(0, 'transparent')
-          grad.addColorStop(0.5, '#ffd166')
+          grad.addColorStop(0.5, '#f4b942')
           grad.addColorStop(1, 'transparent')
           c.fillStyle = grad
-          c.fillRect(T[0].x - S * 0.35, T[0].y - S * 1.4, S * 0.7, S * 1.8)
+          c.fillRect(T[0].x - S * 0.3, T[0].y - S * 1.1, S * 0.6, S * 1.45)
           c.restore()
           break
         }
         default: {
           c.save()
-          c.globalAlpha = a
+          c.globalAlpha = a * 0.76
           c.strokeStyle = col
-          c.lineWidth = 3.4
+          c.lineWidth = 2.2
           c.beginPath()
-          c.arc(T[0].x, T[0].y, S * (0.38 + p * 0.25), 0, TAU)
+          c.arc(T[0].x, T[0].y, S * (0.36 + p * 0.16), 0, TAU)
           c.stroke()
           c.restore()
           break

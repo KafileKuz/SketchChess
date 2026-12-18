@@ -24,22 +24,72 @@ import { useSocial } from './store/social'
 import { useLiveChess } from './store/live'
 import { LANGS, useLang, type Key, type Lang } from './i18n'
 import { playClick } from './game/sound'
-import { BoltIcon, CoinIcon, CrownIcon, GhostIcon, GlobeIcon, UserIcon } from './components/Icons'
+import {
+  BoltIcon,
+  BookIcon,
+  BotIcon,
+  CoinIcon,
+  CrownIcon,
+  GhostIcon,
+  GlobeIcon,
+  PenIcon,
+  PlayIcon,
+  ShopIcon,
+  SparkIcon,
+  TargetIcon,
+  TrophyIcon,
+  UserIcon,
+} from './components/Icons'
+import studioCrest from './assets/art/studio-crest.jpg'
 import './store/theme'
 import './App.css'
 
-const NAV: [Route, Key][] = [
-  ['home', 'nav_home'],
-  ['bot', 'nav_bot'],
-  ['puzzle', 'nav_puzzle'],
-  ['online', 'nav_online'],
-  ['live', 'nav_live'],
-  ['learn', 'nav_learn'],
-  ['shop', 'nav_shop'],
-  ['leaderboard', 'nav_leaderboard'],
-  ['premium', 'nav_premium'],
-  ['settings', 'nav_settings'],
+const NAV_GROUPS: { labelEn: string; labelTh: string; items: [Route, Key][] }[] = [
+  {
+    labelEn: 'Play',
+    labelTh: 'กระดานเล่น',
+    items: [
+      ['home', 'nav_home'],
+      ['bot', 'nav_bot'],
+      ['online', 'nav_online'],
+      ['live', 'nav_live'],
+    ],
+  },
+  {
+    labelEn: 'Study',
+    labelTh: 'ฝึกฝน & อันดับ',
+    items: [
+      ['puzzle', 'nav_puzzle'],
+      ['learn', 'nav_learn'],
+      ['leaderboard', 'nav_leaderboard'],
+    ],
+  },
+  {
+    labelEn: 'Atelier',
+    labelTh: 'คลังสตูดิโอ',
+    items: [
+      ['shop', 'nav_shop'],
+      ['premium', 'nav_premium'],
+      ['settings', 'nav_settings'],
+    ],
+  },
 ]
+
+function NavIcon({ route }: { route: Route }) {
+  switch (route) {
+    case 'home': return <PenIcon size={15} />
+    case 'bot': return <BotIcon size={15} />
+    case 'online': return <GlobeIcon size={15} />
+    case 'live': return <span className="live-dot" />
+    case 'puzzle': return <TargetIcon size={15} />
+    case 'learn': return <BookIcon size={15} />
+    case 'leaderboard': return <TrophyIcon size={15} />
+    case 'shop': return <ShopIcon size={15} />
+    case 'premium': return <CrownIcon size={15} />
+    case 'settings': return <SparkIcon size={15} />
+    default: return <PlayIcon size={15} />
+  }
+}
 
 export default function App() {
   const [route, q] = useRoute()
@@ -62,67 +112,85 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className="atelier-shell">
       <InkDefs />
-      <nav className="topnav">
-        <a className="logo" onClick={() => navTo('home')}>Sketch<span>Chess</span></a>
-
-        <div className="nav-links">
-          {NAV.map(([r, key]) => (
-            <a key={r} className={route === r ? 'on' : ''} onClick={() => navTo(r)}>
-              {r === 'live' && <span className="live-dot" />}
-              {r === 'premium' && <CrownIcon size={13} />}
-              <span>{t(key)}</span>
-            </a>
-          ))}
-        </div>
-
-        <div className="nav-right">
-          <div className="lang-select-wrap" title="Language">
-            <GlobeIcon size={13} />
-            <select className="lang-select" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
-              {LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-            </select>
+      <aside className="sidebar-rail">
+        <a className="brand-head" onClick={() => navTo('home')}>
+          <img src={studioCrest} alt="SketchChess emblem" className="brand-crest" />
+          <div className="brand-copy">
+            <span className="brand-title">Sketch<span>Chess</span></span>
+            <span className="brand-sub">Craftical Studio</span>
           </div>
-          <a className="elo-pill" onClick={() => navTo('profile')} title={t('pz_rating')}>
-            <BoltIcon size={13} color={elo.tier.color} />
-            <span>{id.formatted}</span>
-          </a>
-          <a className="coin-pill" onClick={() => navTo('shop')} title={t('ink_coins')}>
-            <CoinIcon size={14} />
-            <span>{coins}</span>
-          </a>
-          <a className="user-pill" onClick={() => navTo(user ? 'profile' : 'login')} title={t('auth_profile')}>
+        </a>
+
+        <nav className="rail-nav" aria-label="Primary Navigation">
+          {NAV_GROUPS.map((grp) => (
+            <div key={grp.labelEn} className="rail-group">
+              <div className="rail-group-lbl">{isTh ? grp.labelTh : grp.labelEn}</div>
+              <div className="rail-group-list">
+                {grp.items.map(([r, key]) => (
+                  <a key={r} className={`rail-link ${route === r ? 'on' : ''}`} onClick={() => navTo(r)}>
+                    <span className="rail-ico"><NavIcon route={r} /></span>
+                    <span>{t(key)}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="player-dock">
+          <a className="dock-user" onClick={() => navTo(user ? 'profile' : 'login')} title={t('auth_profile')}>
             {social.profile.avatarDataUrl ? (
               <img src={social.profile.avatarDataUrl} alt="" className="nav-avatar" />
             ) : user?.isGuest ? (
-              <GhostIcon size={14} />
+              <GhostIcon size={15} />
             ) : (
-              <UserIcon size={14} />
+              <UserIcon size={15} />
             )}
+            <span className="dock-name">{id.name}</span>
             {founder.kuzActive && (
-              <span className="title-badge" style={{ ...TITLE_META.DEV, padding: '0 4px', fontSize: '.66rem' }}>DEV</span>
+              <span className="title-badge" style={{ ...TITLE_META.DEV, padding: '0 4px', fontSize: '.62rem' }}>DEV</span>
             )}
-            <span>{id.name}</span>
           </a>
+          <div className="dock-stats">
+            <a className="elo-pill" onClick={() => navTo('profile')} title={t('pz_rating')}>
+              <BoltIcon size={12} color={elo.tier.color} />
+              <span>{id.formatted}</span>
+            </a>
+            <a className="coin-pill" onClick={() => navTo('shop')} title={t('ink_coins')}>
+              <CoinIcon size={13} />
+              <span>{coins}</span>
+            </a>
+            <div className="lang-select-wrap" title="Language">
+              <GlobeIcon size={12} />
+              <select className="lang-select" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+                {LANGS.map((l) => <option key={l.code} value={l.code}>{l.code.toUpperCase()}</option>)}
+              </select>
+            </div>
+          </div>
         </div>
-      </nav>
-      {route === 'home' && <Home />}
-      {route === 'bot' && <Play key="bot" mode="bot" />}
-      {route === 'local' && <Play key="local" mode="local" />}
-      {route === 'puzzle' && <Puzzle />}
-      {route === 'analysis' && <Analysis />}
-      {route === 'online' && <Online room={q.get('room')} onOpenAuth={() => navTo('login')} />}
-      {route === 'live' && <LiveChess />}
-      {route === 'learn' && <Learn />}
-      {route === 'shop' && <Shop />}
-      {route === 'leaderboard' && <Leaderboard />}
-      {route === 'login' && <AuthPage mode="login" />}
-      {route === 'signup' && <AuthPage mode="signup" />}
-      {route === 'profile' && <Profile />}
-      {route === 'premium' && <Premium />}
-      {route === 'settings' && <Settings />}
-      <footer>{t('footer')}</footer>
+      </aside>
+
+      <div className="atelier-main">
+        {route === 'home' && <Home />}
+        {route === 'bot' && <Play key="bot" mode="bot" />}
+        {route === 'local' && <Play key="local" mode="local" />}
+        {route === 'puzzle' && <Puzzle />}
+        {route === 'analysis' && <Analysis />}
+        {route === 'online' && <Online room={q.get('room')} onOpenAuth={() => navTo('login')} />}
+        {route === 'live' && <LiveChess />}
+        {route === 'learn' && <Learn />}
+        {route === 'shop' && <Shop />}
+        {route === 'leaderboard' && <Leaderboard />}
+        {route === 'login' && <AuthPage mode="login" />}
+        {route === 'signup' && <AuthPage mode="signup" />}
+        {route === 'profile' && <Profile />}
+        {route === 'premium' && <Premium />}
+        {route === 'settings' && <Settings />}
+        <footer>{t('footer')}</footer>
+      </div>
+
       <ToastHost />
       <FirstTimeGuide />
 
@@ -139,7 +207,7 @@ export default function App() {
             </p>
             <div className="row">
               <button className="on big" onClick={() => { const r = live.activeInvite!.roomCode; live.clearInvite(); go('online', 'room=' + r) }}>
-                {isTh ? 'ตอบรับ & ขึ้นกระดาน' : 'Accept & Enter Match'}
+                {isTh ? 'ตอบรับ & ขึ้นกระดาษ' : 'Accept & Enter Match'}
               </button>
               <button className="big" onClick={() => live.clearInvite()}>{isTh ? 'ไว้ทีหลัง' : 'Decline'}</button>
             </div>

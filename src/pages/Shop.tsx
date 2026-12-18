@@ -162,31 +162,42 @@ export default function Shop() {
   const paperItems = isPaperTab ? paper.list(paperSlot) : []
   const svgItems = isPaperTab ? [] : SHOP_ITEMS.filter((x) => x.category === tab)
 
-  const tabs: [Tab, string][] = [
-    ['paper_capture', isTh ? `PaperFX กินหมาก (${paper.list('capture').length})` : `PaperFX Capture (${paper.list('capture').length})`],
-    ['paper_trail', isTh ? `PaperFX เส้นลาก (${paper.list('trail').length})` : `PaperFX Trails (${paper.list('trail').length})`],
-    ['paper_land', isTh ? `PaperFX ลงช่อง (${paper.list('land').length})` : `PaperFX Landing (${paper.list('land').length})`],
-    ['paper_mate', isTh ? `PaperFX เช็คเมท (${paper.list('mate').length})` : `PaperFX Mate (${paper.list('mate').length})`],
+  const studioTabs: [Tab, string][] = [
     ['finisher', isTh ? 'Studio เช็คเมท (10)' : 'Studio Finishers (10)'],
     ['capture', isTh ? 'Studio กินหมาก (10)' : 'Studio Captures (10)'],
     ['move', isTh ? 'Studio เส้นลาก (16)' : 'Studio Trails (16)'],
     ['meme', isTh ? 'มีม' : 'Memes'],
+  ]
+  const paperTabs: [Tab, string][] = [
+    ['paper_capture', isTh ? `PaperFX กินหมาก (${paper.list('capture').length})` : `PaperFX Capture (${paper.list('capture').length})`],
+    ['paper_trail', isTh ? `PaperFX เส้นลาก (${paper.list('trail').length})` : `PaperFX Trails (${paper.list('trail').length})`],
+    ['paper_land', isTh ? `PaperFX ลงช่อง (${paper.list('land').length})` : `PaperFX Landing (${paper.list('land').length})`],
+    ['paper_mate', isTh ? `PaperFX เช็คเมท (${paper.list('mate').length})` : `PaperFX Mate (${paper.list('mate').length})`],
   ]
 
   return (
     <div className="page">
       <div className="shop-head">
         <div>
-          <h2 className="hand" style={{ marginTop: 0 }}>{t('shop_title')}</h2>
-          <p className="hint" style={{ fontSize: '.95rem', opacity: .8 }}>{t('shop_how')}</p>
+          <h2 className="editorial-h2" style={{ marginTop: 0 }}>{t('shop_title')}</h2>
+          <p className="hint" style={{ fontSize: '.92rem', opacity: .82 }}>{t('shop_how')}</p>
         </div>
         <div className="coin-box"><CoinIcon size={24} /> {coins} <span>{t('ink_coins')}</span></div>
       </div>
 
-      <div className="row" style={{ marginBottom: 14 }}>
-        {tabs.map(([k, lbl]) => (
-          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{lbl}</button>
-        ))}
+      <div className="shop-tabs">
+        <div className="shop-tab-row">
+          <span className="shop-tab-lbl">{isTh ? '60fps Studio:' : 'Studio VFX:'}</span>
+          {studioTabs.map(([k, lbl]) => (
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{lbl}</button>
+          ))}
+        </div>
+        <div className="shop-tab-row">
+          <span className="shop-tab-lbl">{isTh ? 'PaperFX:' : 'PaperFX Classic:'}</span>
+          {paperTabs.map(([k, lbl]) => (
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{lbl}</button>
+          ))}
+        </div>
       </div>
 
       {isPaperTab && (

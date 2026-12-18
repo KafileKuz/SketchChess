@@ -8,6 +8,7 @@ import { useAuth } from '../store/auth'
 import { useLiveChess } from '../store/live'
 import { TITLE_META } from '../store/badges'
 import { GhostIcon, PlayIcon, UserIcon } from '../components/Icons'
+import atelierDesk from '../assets/art/atelier-desk.jpg'
 
 const DEMO = 'e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#'.split(' ')
 
@@ -55,13 +56,17 @@ export default function Home() {
       <section className="hero">
         <div className="hero-text">
           <div className="studio-tag">Craftical Studio Original</div>
-          <h1 className="hand">{t('hero_title_1')}<br /><span>{t('hero_title_2')}</span></h1>
+          <h1 className="editorial-h1">{t('hero_title_1')}<br /><span>{t('hero_title_2')}</span></h1>
           <p>{t('hero_desc')}</p>
           <div className="row">
             <button className="on big" onClick={() => go('bot')}>{t('hero_play')} →</button>
             <button className="big" onClick={() => go('puzzle')}>{t('hero_puzzles')}</button>
             <button className="big" onClick={() => go('live')}><span className="live-dot" /> Live Chess</button>
           </div>
+          <figure className="atelier-vignette">
+            <img src={atelierDesk} alt="Hand-inked chess sketchbook and brass drafting compass" />
+            <figcaption>{isTh ? 'สมุดสเก็ตช์ & หมากรุกวาดมือ 60fps Canvas VFX' : 'Hand-inked wooden pieces, opening drafts & 60fps canvas ink.'}</figcaption>
+          </figure>
         </div>
         <div className="hero-board">
           <Board pieces={G.pieces} orientation="w" movableColor={null} sideToMove={G.g.turn()} dests={() => []} onMove={() => false}
@@ -70,10 +75,9 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Live Chess Stage on Home Menu */}
       <section className="live-home-strip">
         <div className="live-home-head">
-          <h2 className="hand" style={{ margin: 0, fontSize: '2rem' }}>
+          <h2 className="editorial-h2">
             <span className="live-dot" /> {isTh ? 'การแข่งขัน Live Chess กำลังถ่ายทอดสด' : 'Live Chess Broadcasts'}
           </h2>
           <button onClick={() => go('live')} style={{ flex: 'none' }}>

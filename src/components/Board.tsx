@@ -7,7 +7,7 @@ import type { Fx } from '../effects/tactics'
 import { FxBanner } from '../effects/FxLayer'
 import { getPaperFX, getVfxSource, syncPaperAllow, type PaperFxInstance, type PaperMovePayload } from '../effects/paperBridge'
 import { attachStudioVfx, type StudioVfxInstance } from '../effects/studioVfx'
-import { settings } from '../game/useBoardGame'
+import { getFxMode, settings } from '../game/useBoardGame'
 import { getEquippedCaptureFx, getEquippedFinisher, getEquippedMoveFx, type CaptureFxId, type FinisherId, type MoveFxId } from '../store/shop'
 
 export type Arrow = { from: Square; to: Square; color: string }
@@ -163,7 +163,7 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const ev = p.paperMoveEvent
     if (!ev || !paperRef.current) return
-    if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    if (!settings.get('effects', true) || getFxMode() === 'off') return
     if (p.prismatic || ev.prismatic) return
     const fx = getPaperFX()
     if (!fx) return
@@ -194,7 +194,7 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const ev = p.moveFxEvent
     if (!ev || !studioRef.current) return
-    if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    if (!settings.get('effects', true) || getFxMode() === 'off') return
     const prismatic = Boolean(p.prismatic || ev.prismatic)
     const src = getVfxSource()
     if (!prismatic && src.move !== 'studio') return
@@ -205,7 +205,7 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const ev = p.capFxEvent
     if (!ev || !studioRef.current) return
-    if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    if (!settings.get('effects', true) || getFxMode() === 'off') return
     const prismatic = Boolean(p.prismatic || ev.prismatic)
     const src = getVfxSource()
     if (!prismatic && src.capture !== 'studio') return
@@ -216,7 +216,7 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const fx = p.fx
     if (!fx || !studioRef.current) return
-    if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    if (!settings.get('effects', true) || getFxMode() === 'off') return
     const prismatic = Boolean(p.prismatic || fx.prismatic)
     const isMate = fx.kind === 'mate' || fx.kind === 'smothered' || fx.kind === 'backrank' || fx.kind === 'scholars' || fx.kind === 'fools'
     if (isMate) {
@@ -407,14 +407,14 @@ export function Board(p: BoardProps) {
   const [shaking, setShaking] = useState(false)
 
   useEffect(() => {
-    if (!settings.get('boardShake', true)) return
-    const heavy = p.fx && ['mate', 'smothered', 'fools', 'scholars', 'backrank', 'doublecheck', 'royalfork', 'queenfall'].includes(p.fx.kind)
-    if (!heavy && !p.capFxEvent) return
+    if (!settings.get('boardShake', false)) return
+    const heavy = p.fx && ['mate', 'smothered', 'fools', 'scholars', 'backrank'].includes(p.fx.kind)
+    if (!heavy) return
     setShaking(false)
     const raf = requestAnimationFrame(() => setShaking(true))
-    const tm = setTimeout(() => setShaking(false), 320)
+    const tm = setTimeout(() => setShaking(false), 300)
     return () => { cancelAnimationFrame(raf); clearTimeout(tm) }
-  }, [p.fxKey, p.capFxEvent?.key])
+  }, [p.fxKey])
 
   const showCoords = settings.get('coords', true)
   const highlightLast = settings.get('highlightLast', true)
@@ -453,8 +453,6 @@ export function Board(p: BoardProps) {
           if (drag && drag.from === pc.sq) return null
           return <SpringPiece key={pc.sq + pc.code} code={pc.code} x={x} y={y} size={s} kick={kicks[pc.sq]} stiffness={p.animMs ? Math.max(120, 260000 / (p.animMs * p.animMs) * 4) : 380} />
         })}
-        {/* StudioVfx tactic banner */}
-        {p.fx && <FxBanner key={'b' + p.fxKey} fx={p.fx} />}
         {/* arrows */}
         <svg className="arrows" width={size} height={size}>
           {[...(p.extraArrows ?? []), ...arrows, ...(drawing && drawing.from !== drawing.to ? [drawing] : [])].map((a, i) => {
@@ -476,6 +474,8 @@ export function Board(p: BoardProps) {
         {/* dragged piece */}
         {drag && (() => { const pc = pieceAt(drag.from); return pc ? <div className="piece dragging" style={{ left: drag.x - s * 0.55, top: drag.y - s * 0.65, width: s * 1.1, height: s * 1.1 }}><Piece code={pc.code} /></div> : null })()}
       </div>
+      {/* Non-occluding top-edge tactic banner outside overflow:hidden */}
+      {p.fx && <FxBanner key={'b' + p.fxKey} fx={p.fx} />}
       </div>
     </div>
   )

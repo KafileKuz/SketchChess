@@ -11,6 +11,15 @@ export const settings = {
   set: (k: string, v: unknown) => localStorage.setItem('mis.' + k, JSON.stringify(v)),
 }
 
+export type FxMode = 'crisp' | 'cinema' | 'minimal' | 'off'
+
+export function getFxMode(): FxMode {
+  const raw = settings.get<string>('fxMode', 'crisp')
+  if (raw === 'full') return 'crisp'
+  if (raw === 'crisp' || raw === 'cinema' || raw === 'minimal' || raw === 'off') return raw
+  return 'crisp'
+}
+
 export interface SpecialCaptureEvent {
   kind: 'queen' | 'enpassant' | 'sniper' | 'promo_cap'
   piece: string
@@ -46,6 +55,7 @@ export function useBoardGame(startFen?: string) {
   const moveTimer = useRef(0)
   const capTimer = useRef(0)
   const specCapTimer = useRef(0)
+  const lastPlayTs = useRef(0)
   const g = game.current
 
   const pieces = useMemo(() => {
@@ -72,9 +82,12 @@ export function useBoardGame(startFen?: string) {
       const isLocal = actorOpts?.isLocalPlayer !== false
       sfx(mv, g, list[0]?.kind)
 
-      const fxMode = settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full')
+      const fxMode = getFxMode()
       const fxEnabled = settings.get('effects', true) && fxMode !== 'off'
       const fxMinimal = fxMode === 'minimal'
+      const now = performance.now()
+      const isRapid = now - lastPlayTs.current < 680
+      lastPlayTs.current = now
 
       if (fxEnabled) {
         const k = Date.now() + Math.random()
@@ -116,12 +129,12 @@ export function useBoardGame(startFen?: string) {
 
         clearTimeout(moveTimer.current)
         setMoveFxEvent({ from: mv.from, to: mv.to, key: k, useDefault: !isLocal, prismatic: actorOpts?.prismatic })
-        moveTimer.current = window.setTimeout(() => setMoveFxEvent(null), 900)
+        moveTimer.current = window.setTimeout(() => setMoveFxEvent(null), 460)
 
         if (mv.captured && !g.isCheckmate()) {
           clearTimeout(capTimer.current)
           setCapFxEvent({ sq: mv.to, capturedCode, key: k, useDefault: !isLocal, prismatic: actorOpts?.prismatic })
-          capTimer.current = window.setTimeout(() => setCapFxEvent(null), 1300)
+          capTimer.current = window.setTimeout(() => setCapFxEvent(null), 680)
 
           const specKind: SpecialCaptureEvent['kind'] | null =
             mv.captured === 'q' ? 'queen'
@@ -130,17 +143,18 @@ export function useBoardGame(startFen?: string) {
             : list.some((x) => x.kind === 'sniper') ? 'sniper'
             : null
 
-          if (specKind && settings.get('cutscenes', true)) {
+          if (specKind && fxMode === 'cinema' && !isRapid && settings.get('cutscenes', true)) {
             clearTimeout(specCapTimer.current)
             setSpecialCapture({ kind: specKind, piece: mv.piece, color: mv.color, captured: mv.captured, key: k })
-            specCapTimer.current = window.setTimeout(() => setSpecialCapture(null), 1050)
+            specCapTimer.current = window.setTimeout(() => setSpecialCapture(null), 950)
           }
         }
 
-        if (list.length) {
+        const isMate = g.isCheckmate() || (list[0]?.kind.includes('mate') ?? false)
+        if (list.length && (isMate || (!isRapid && !fxMinimal))) {
           clearTimeout(fxTimer.current)
           setFx({ ...list[0], prismatic: actorOpts?.prismatic, winner: g.isCheckmate() ? mv.color : undefined, kingCode }); setFxKey((n) => n + 1)
-          fxTimer.current = window.setTimeout(() => setFx(null), list[0].kind.includes('mate') ? 4000 : 2200)
+          fxTimer.current = window.setTimeout(() => setFx(null), isMate ? 1750 : 1200)
         }
       }
       return mv

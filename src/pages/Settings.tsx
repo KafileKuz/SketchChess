@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { settings } from '../game/useBoardGame'
+import { getFxMode, settings, type FxMode } from '../game/useBoardGame'
 import { LANGS, useLang, type Lang } from '../i18n'
 import {
   getVolume,
@@ -28,10 +28,10 @@ export default function Settings() {
   const [confirmResign, setConfirmResign] = useState(() => settings.get('confirmResign', false))
   const [liveEval, setLiveEval] = useState(() => settings.get('liveEval', false))
   const [cutscenes, setCutscenes] = useState(() => settings.get('cutscenes', true))
-  const [fxMode, setFxMode] = useState<'full' | 'minimal' | 'off'>(() => settings.get('fxMode', 'full'))
+  const [fxMode, setFxMode] = useState<FxMode>(() => getFxMode())
   const [coords, setCoords] = useState(() => settings.get('coords', true))
   const [highlightLast, setHighlightLast] = useState(() => settings.get('highlightLast', true))
-  const [boardShake, setBoardShake] = useState(() => settings.get('boardShake', true))
+  const [boardShake, setBoardShake] = useState(() => settings.get('boardShake', false))
   const [effects, setEffects] = useState(() => settings.get('effects', true))
   const [sound, setSound] = useState(() => settings.get('sound', true))
   const [uiSounds, setUiSounds] = useState(() => settings.get('uiSounds', true))
@@ -110,10 +110,11 @@ export default function Settings() {
           <label><input type="checkbox" checked={effects} onChange={(e) => setEffects(e.target.checked)} /> {t('set_fx')}</label>
           <label><input type="checkbox" checked={cutscenes} onChange={(e) => setCutscenes(e.target.checked)} /> {isTh ? 'คัตซีนเช็คเมท & กินควีน/En Passant' : 'Checkmate & Special Capture Cutscenes'}</label>
           <label>
-            {isTh ? 'ความเข้มข้น Canvas PaperFX' : 'Canvas PaperFX Intensity'}
-            <select value={fxMode} onChange={(e) => setFxMode(e.target.value as 'full' | 'minimal' | 'off')}>
-              <option value="full">{isTh ? 'จัดเต็ม (67 เอฟเฟกต์ + คัตซีน)' : 'Full (Canvas + Cutscenes)'}</option>
-              <option value="minimal">{isTh ? 'มินิมอล (เน้นอ่านเกมง่าย)' : 'Minimal (Subtle Ink Only)'}</option>
+            {isTh ? 'โหมดเอฟเฟกต์ Canvas (VFX Mode)' : 'Canvas VFX Mode'}
+            <select value={fxMode} onChange={(e) => setFxMode(e.target.value as FxMode)}>
+              <option value="crisp">{isTh ? 'คมชัด & ไว (แนะนำสำหรับเล่นเร็ว Bullet/Blitz)' : 'Crisp (Fast-Play Recommended)'}</option>
+              <option value="cinema">{isTh ? 'จัดเต็ม (คัตซีน + เอฟเฟกต์เต็มรูปแบบ)' : 'Cinema (Full Cutscenes & Effects)'}</option>
+              <option value="minimal">{isTh ? 'มินิมอล (เส้นหมึกบางเบา)' : 'Minimal (Subtle Ink Only)'}</option>
               <option value="off">{isTh ? 'ปิดเอฟเฟกต์' : 'Off'}</option>
             </select>
           </label>

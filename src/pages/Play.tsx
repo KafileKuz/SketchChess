@@ -8,7 +8,7 @@ import { CaptureCutscene } from '../components/CaptureCutscene'
 import { KuzAwakenCutscene } from '../components/KuzAwakenCutscene'
 import { getEngine, classify, isTrueSacrifice, whiteCp, winPct, type MoveClass } from '../engine/stockfish'
 import { matchOpening } from '../engine/openingBook'
-import { useBoardGame, settings } from '../game/useBoardGame'
+import { getFxMode, settings, useBoardGame, type FxMode } from '../game/useBoardGame'
 import { addCoins, useShop } from '../store/shop'
 import { BOT_ELOS, recordGameResult, useElo } from '../store/elo'
 import { useAuth } from '../store/auth'
@@ -18,7 +18,7 @@ import { go } from '../router'
 import { useLang } from '../i18n'
 import { playCoin, playDraw, playLose, playPrismatic, playWin } from '../game/sound'
 import { showToast } from '../components/Toast'
-import { BookIcon, BotIcon, ChartIcon, CrownIcon, FlagIcon, UserIcon } from '../components/Icons'
+import { BookIcon, BotIcon, ChartIcon, CrownIcon, FlagIcon, SparkIcon, UserIcon } from '../components/Icons'
 
 const LEVELS = [[0, 1], [0, 1], [1, 2], [3, 3], [7, 6], [11, 9], [16, 12], [20, 16]]
 const RANDOM_CHANCE = [0.75, 0.45, 0.2, 0, 0, 0, 0, 0]
@@ -61,6 +61,8 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   const [effects, setEffects] = useState(() => settings.get('effects', true))
   const [sound, setSound] = useState(() => settings.get('sound', true))
   const [animMs, setAnimMs] = useState(() => settings.get('anim', 220))
+  const [fxMode, setFxMode] = useState<FxMode>(() => getFxMode())
+  const [zen, setZen] = useState(false)
   const [premove, setPremove] = useState<[Square, Square] | null>(null)
   const premoveRef = useRef<[Square, Square] | null>(null)
   const [promo, setPromo] = useState<[Square, Square] | null>(null)
@@ -82,8 +84,22 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   useEffect(() => {
     settings.set('level', level); settings.set('timeId', timeId)
     settings.set('premove', premoveOn); settings.set('effects', effects)
-    settings.set('sound', sound); settings.set('anim', animMs)
-  }, [level, timeId, premoveOn, effects, sound, animMs])
+    settings.set('sound', sound); settings.set('anim', animMs); settings.set('fxMode', fxMode)
+  }, [level, timeId, premoveOn, effects, sound, animMs, fxMode])
+
+  const cycleFxMode = () => {
+    const order: FxMode[] = ['crisp', 'cinema', 'minimal', 'off']
+    const next = order[(order.indexOf(fxMode) + 1) % order.length]
+    setFxMode(next)
+    if (next !== 'off' && !effects) setEffects(true)
+    settings.set('fxMode', next)
+  }
+  const fxLabels: Record<FxMode, string> = {
+    crisp: isTh ? 'VFX: คมไว' : 'VFX: Crisp',
+    cinema: isTh ? 'VFX: จัดเต็ม' : 'VFX: Cinema',
+    minimal: isTh ? 'VFX: เบา' : 'VFX: Minimal',
+    off: isTh ? 'VFX: ปิด' : 'VFX: Off',
+  }
 
   useEffect(() => { evaluate(null) }, [])
 
@@ -344,7 +360,12 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
   const showLiveEval = settings.get('liveEval', false)
 
   return (
-    <main>
+    <main className={`arena ${zen ? 'zen' : ''}`}>
+      {zen && (
+        <button type="button" className="zen-exit" onClick={() => setZen(false)}>
+          {isTh ? 'แสดงแผงควบคุม' : 'Show Sidebar'}
+        </button>
+      )}
       {showLiveEval && (
         <div className="evalbar" title={(evalCp / 100).toFixed(1)}>
           <div style={{ height: `${orientation === 'w' ? 100 - evalPct : evalPct}%` }} />
@@ -353,10 +374,11 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
       <div className="board-col">
         <div className="player-bar">
           <div className="player">
+            <span className={`turn-dot ${g.turn() === topCol && !gameDone ? 'on' : ''}`} />
             {mode === 'bot' ? (
-              <><BotIcon size={16} /> {BOT_NAMES[level]} <small>Lv.{level + 1} · {BOT_ELOS[level]} Elo</small></>
+              <><BotIcon size={16} /> <b>{BOT_NAMES[level]}</b> <small>Lv.{level + 1} · {BOT_ELOS[level]}</small></>
             ) : (
-              <><UserIcon size={16} /> {topCol === 'w' ? 'White' : 'Black'}</>
+              <><UserIcon size={16} /> <b>{topCol === 'w' ? 'White' : 'Black'}</b></>
             )}
           </div>
           {baseSec > 0 && <div className={`clock ${g.turn() === topCol && !gameDone ? 'active' : ''} ${clocks[topCol] < 15 ? 'low' : ''}`}>{fmtClock(clocks[topCol])}</div>}
@@ -374,18 +396,34 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
         />
         <div className="player-bar">
           <div className="player">
-            <UserIcon size={16} /> {mode === 'bot' ? t('you') : (botCol === 'w' ? 'White' : 'Black')}{' '}
+            <span className={`turn-dot ${g.turn() === botCol && !gameDone ? 'on' : ''}`} />
+            <UserIcon size={16} /> <b>{mode === 'bot' ? t('you') : (botCol === 'w' ? 'White' : 'Black')}</b>{' '}
             {mode === 'bot' && (
               <span className={`rank-badge mini ${elo.tier.isHighElo ? 'high-elo-glow' : ''}`} style={{ color: elo.tier.color, background: elo.tier.bg, borderColor: elo.tier.color }}>
                 {elo.formatted} {elo.provisional ? `(${elo.gamesPlayed}/10)` : elo.tier.code}
               </span>
+            )}
+            {zen && (
+              <button type="button" className="mini-chip" onClick={cycleFxMode}>
+                <SparkIcon size={12} /> {fxLabels[fxMode]}
+              </button>
             )}
           </div>
           {baseSec > 0 && <div className={`clock ${g.turn() === botCol && !gameDone ? 'active' : ''} ${clocks[botCol] < 15 ? 'low' : ''}`}>{fmtClock(clocks[botCol])}</div>}
         </div>
       </div>
       <aside className="panel">
-        <div className="status">{status}</div>
+        <div className="arena-head">
+          <div className="status">{status}</div>
+          <div className="arena-pills">
+            <button type="button" className="mini-chip" onClick={cycleFxMode} title={isTh ? 'สลับความเข้มข้นเอฟเฟกต์' : 'Cycle VFX Intensity'}>
+              <SparkIcon size={12} /> {fxLabels[fxMode]}
+            </button>
+            <button type="button" className="mini-chip" onClick={() => setZen(true)} title="Zen Focus Mode">
+              {isTh ? 'โฟกัส' : 'Zen'}
+            </button>
+          </div>
+        </div>
         {openingName && <div className="opening-tag"><BookIcon size={14} /> {openingName}</div>}
 
         {gameDone && (
@@ -395,40 +433,55 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
         )}
 
         <div className="row">
-          {TIME_MODES.map((tm) => (
-            <button key={tm.id} className={timeId === tm.id ? 'on' : ''} style={{ padding: '4px 6px', fontSize: '.78rem' }}
-              onClick={() => { setTimeId(tm.id); reset(humanColor, tm.id) }}>{tm.label}</button>
-          ))}
-        </div>
-
-        {mode === 'bot' && (
-          <>
-            <div className="row" title={isTh ? 'เลือกระดับอย่างรวดเร็ว (รวมโหมด High Elo 1850+)' : 'Quick Tier Presets'}>
-              <button className={level <= 1 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(0)}>
-                {isTh ? 'มือใหม่ (400)' : 'Beginner'}
-              </button>
-              <button className={level >= 2 && level <= 4 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(3)}>
-                {isTh ? 'ระดับคลับ (1250)' : 'Club'}
-              </button>
-              <button className={level >= 5 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(6)}>
-                {isTh ? 'โปร High Elo (2150)' : 'Master 1850+'}
-              </button>
-            </div>
-            <label>{t('bot_level')}: {level + 1} — {BOT_NAMES[level]} ({BOT_ELOS[level]} Elo)
-              <input type="range" min={0} max={7} value={level} onChange={(e) => setLevel(+e.target.value)} />
-            </label>
-            <div className="row">
-              <button onClick={() => reset('w')}>{t('play_white')}</button>
-              <button onClick={() => reset('b')}>{t('play_black')}</button>
-            </div>
-          </>
-        )}
-        <div className="row">
           <button onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}>⇅ {t('flip')}</button>
           <button onClick={undo}>↶ {t('undo')}</button>
           <button onClick={() => reset()}>{t('new_game')}</button>
           {!gameDone && sans.length > 0 && <button onClick={resign}><FlagIcon size={14} /> {t('resign')}</button>}
         </div>
+
+        <ol className="moves">
+          {sans.length === 0 ? (
+            <li className="moves-empty">{isTh ? 'เดินหมากแรกเพื่อเริ่มบันทึกตาเดิน' : 'Make the first move to record notation.'}</li>
+          ) : (
+            sans.reduce<ReactNode[]>((acc, m, i) => {
+              if (i % 2 === 0) acc.push(<li key={i}><span>{m}</span><span>{sans[i + 1]}</span></li>)
+              return acc
+            }, [])
+          )}
+        </ol>
+
+        <details open={sans.length === 0}>
+          <summary>{isTh ? 'เวลา & ระดับบอท' : 'Time Control & Match Setup'}</summary>
+          <div className="row">
+            {TIME_MODES.map((tm) => (
+              <button key={tm.id} className={timeId === tm.id ? 'on' : ''} style={{ padding: '4px 6px', fontSize: '.78rem' }}
+                onClick={() => { setTimeId(tm.id); reset(humanColor, tm.id) }}>{tm.label}</button>
+            ))}
+          </div>
+          {mode === 'bot' && (
+            <>
+              <div className="row" title={isTh ? 'เลือกระดับอย่างรวดเร็ว (รวมโหมด High Elo 1850+)' : 'Quick Tier Presets'}>
+                <button className={level <= 1 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(0)}>
+                  {isTh ? 'มือใหม่ (400)' : 'Beginner'}
+                </button>
+                <button className={level >= 2 && level <= 4 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(3)}>
+                  {isTh ? 'ระดับคลับ (1250)' : 'Club'}
+                </button>
+                <button className={level >= 5 ? 'on' : ''} style={{ fontSize: '.76rem', padding: '4px 6px' }} onClick={() => setLevel(6)}>
+                  {isTh ? 'โปร High Elo (2150)' : 'Master 1850+'}
+                </button>
+              </div>
+              <label>{t('bot_level')}: {level + 1} — {BOT_NAMES[level]} ({BOT_ELOS[level]} Elo)
+                <input type="range" min={0} max={7} value={level} onChange={(e) => setLevel(+e.target.value)} />
+              </label>
+              <div className="row">
+                <button onClick={() => reset('w')}>{t('play_white')}</button>
+                <button onClick={() => reset('b')}>{t('play_black')}</button>
+              </div>
+            </>
+          )}
+        </details>
+
         {founder.verified && !founder.kuzActive && (
           <button className="prismatic-btn" onClick={triggerUnleashKuz} title="Ctrl+Shift+K">
             <CrownIcon size={14} /> {isTh ? 'เปิดใช้งานร่าง Kuz (Prismatic + ยกขาวให้อีกฝ่าย)' : 'Unleash Kuz (Reset · Play Black · Prismatic)'}
@@ -443,12 +496,6 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
             <input type="range" min={80} max={600} step={20} value={animMs} onChange={(e) => setAnimMs(+e.target.value)} />
           </label>
         </details>
-        <ol className="moves">
-          {sans.reduce<ReactNode[]>((acc, m, i) => {
-            if (i % 2 === 0) acc.push(<li key={i}><span>{m}</span><span>{sans[i + 1]}</span></li>)
-            return acc
-          }, [])}
-        </ol>
         <p className="hint">{t('hint_controls')}</p>
       </aside>
       {promo && <PromotionPicker color={g.turn()} onCancel={() => { setPromo(null); G.sync() }} onPick={(p) => { const [f, t] = promo; setPromo(null); doMove(f, t, p) }} />}
