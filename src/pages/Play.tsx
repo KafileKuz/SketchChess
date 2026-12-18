@@ -453,8 +453,8 @@ export default function Play({ mode }: { mode: 'bot' | 'local' }) {
       </aside>
       {promo && <PromotionPicker color={g.turn()} onCancel={() => { setPromo(null); G.sync() }} onPick={(p) => { const [f, t] = promo; setPromo(null); doMove(f, t, p) }} />}
       {kuzCutscene && <KuzAwakenCutscene />}
-      {cutscene && <CheckmateCutscene winner={cutscene.winner} piece={cutscene.piece} finisher={finisher} />}
-      <CaptureCutscene event={G.specialCapture} />
+      {cutscene && <CheckmateCutscene winner={cutscene.winner} piece={cutscene.piece} finisher={finisher} prismatic={founder.kuzActive} />}
+      <CaptureCutscene event={G.specialCapture} prismatic={founder.kuzActive} />
       {gameOverInfo && (
         <GameOverModal
           title={gameOverInfo.title}

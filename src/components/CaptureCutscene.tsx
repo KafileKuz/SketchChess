@@ -33,7 +33,7 @@ const CAP_COPY: Record<SpecialCaptureEvent['kind'], { en: string; th: string; su
   },
 }
 
-export function CaptureCutscene({ event }: { event: SpecialCaptureEvent | null }) {
+export function CaptureCutscene({ event, prismatic = false }: { event: SpecialCaptureEvent | null; prismatic?: boolean }) {
   const { lang } = useLang()
   if (!event) return null
   const c = CAP_COPY[event.kind]
@@ -41,9 +41,15 @@ export function CaptureCutscene({ event }: { event: SpecialCaptureEvent | null }
   const isTh = lang === 'th'
 
   return (
-    <div key={event.key} className="cap-cutscene" aria-hidden style={{ '--cap-color': c.color } as React.CSSProperties}>
+    <div
+      key={event.key}
+      className={`cap-cutscene ${prismatic ? 'prismatic' : ''}`}
+      aria-hidden
+      style={{ '--cap-color': prismatic ? '#4cc9f0' : c.color } as React.CSSProperties}
+    >
       <div className="cap-cut-ribbon">
-        <Piece code={code} size={44} />
+        <span className="cap-cut-slash" />
+        <div className="cap-cut-piece"><Piece code={code} size={46} /></div>
         <div>
           <div className="cap-cut-title">{isTh ? c.th : c.en}</div>
           <div className="cap-cut-sub">{isTh ? c.subTh : c.subEn}</div>

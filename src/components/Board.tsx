@@ -4,10 +4,11 @@ import { Piece, type PieceCode } from '../chess/pieces'
 import type { MoveClass } from '../engine/stockfish'
 import { BADGE } from './badges'
 import type { Fx } from '../effects/tactics'
-import { FxLayer, FxBanner, MoveFxLayer, CaptureFxLayer } from '../effects/FxLayer'
-import { getPaperFX, syncPaperAllow, type PaperFxInstance, type PaperMovePayload } from '../effects/paperBridge'
+import { FxBanner } from '../effects/FxLayer'
+import { getPaperFX, getVfxSource, syncPaperAllow, type PaperFxInstance, type PaperMovePayload } from '../effects/paperBridge'
+import { attachStudioVfx, type StudioVfxInstance } from '../effects/studioVfx'
 import { settings } from '../game/useBoardGame'
-import type { CaptureFxId, FinisherId, MoveFxId } from '../store/shop'
+import { getEquippedCaptureFx, getEquippedFinisher, getEquippedMoveFx, type CaptureFxId, type FinisherId, type MoveFxId } from '../store/shop'
 
 export type Arrow = { from: Square; to: Square; color: string }
 type Placed = { sq: Square; code: PieceCode }
@@ -24,15 +25,16 @@ export interface BoardProps {
   lastMove?: [Square, Square] | null
   checkSq?: Square | null
   badge?: { sq: Square; cls: MoveClass } | null
-  fx?: Fx | null
+  fx?: (Fx & { prismatic?: boolean; winner?: 'w' | 'b'; kingCode?: PieceCode }) | null
   fxKey?: number
   finisher?: FinisherId
   moveFxEvent?: { from: Square; to: Square; key: number; useDefault?: boolean; prismatic?: boolean } | null
-  capFxEvent?: { sq: Square; key: number; useDefault?: boolean; prismatic?: boolean } | null
+  capFxEvent?: { sq: Square; key: number; useDefault?: boolean; capturedCode?: PieceCode; prismatic?: boolean } | null
   moveFx?: MoveFxId
   captureFx?: CaptureFxId
   paperMoveEvent?: PaperMovePayload | null
   paperFxRef?: MutableRefObject<PaperFxInstance | null>
+  studioFxRef?: MutableRefObject<StudioVfxInstance | null>
   prismatic?: boolean
   animMs?: number
   interactive?: boolean
@@ -104,6 +106,7 @@ export function Board(p: BoardProps) {
   const ref = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const paperRef = useRef<PaperFxInstance | null>(null)
+  const studioRef = useRef<StudioVfxInstance | null>(null)
   const [size, setSize] = useState(480)
   const s = size / 8
   const [sel, setSel] = useState<Square | null>(null)
@@ -124,39 +127,113 @@ export function Board(p: BoardProps) {
     return () => ro.disconnect()
   }, [])
 
-  // Attach PaperFX 2D Canvas Engine onto the outer overflow-visible board stage
+  // Attach PaperFX & StudioVfx 2D Canvas Engines onto the outer overflow-visible board stage
   useEffect(() => {
     const fx = getPaperFX()
     const stage = stageRef.current
-    if (!fx || !stage) return
-    syncPaperAllow()
-    const inst = fx.attach(stage, { flipped: p.orientation === 'b', sound: false })
-    paperRef.current = inst
-    if (p.paperFxRef) p.paperFxRef.current = inst
+    if (!stage) return
+    const studioInst = attachStudioVfx(stage, p.orientation === 'b')
+    studioRef.current = studioInst
+    if (p.studioFxRef) p.studioFxRef.current = studioInst
+
+    let paperInst: PaperFxInstance | null = null
+    if (fx) {
+      syncPaperAllow()
+      paperInst = fx.attach(stage, { flipped: p.orientation === 'b', sound: false })
+      paperRef.current = paperInst
+      if (p.paperFxRef) p.paperFxRef.current = paperInst
+    }
     return () => {
-      inst.destroy()
-      paperRef.current = null
-      if (p.paperFxRef) p.paperFxRef.current = null
+      studioInst.destroy()
+      studioRef.current = null
+      if (p.studioFxRef) p.studioFxRef.current = null
+      if (paperInst) {
+        paperInst.destroy()
+        paperRef.current = null
+        if (p.paperFxRef) p.paperFxRef.current = null
+      }
     }
   }, [])
 
   useEffect(() => {
     paperRef.current?.setFlipped(p.orientation === 'b')
+    studioRef.current?.setFlipped(p.orientation === 'b')
   }, [p.orientation])
 
   useEffect(() => {
     const ev = p.paperMoveEvent
     if (!ev || !paperRef.current) return
     if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    if (p.prismatic || ev.prismatic) return
     const fx = getPaperFX()
-    if (ev.loadoutOverride && fx) {
+    if (!fx) return
+    if (ev.loadoutOverride) {
       const prev = { ...fx.loadout }
       Object.assign(fx.loadout, ev.loadoutOverride)
       try { paperRef.current.move(ev) } finally { Object.assign(fx.loadout, prev) }
-    } else {
-      paperRef.current.move(ev)
+      return
     }
+    const src = getVfxSource()
+    const override: Record<string, string> = {}
+    if (src.capture !== 'paper') override.capture = 'none'
+    if (src.move !== 'paper') {
+      override.trail = 'none'
+      override.land = 'none'
+    }
+    if (src.mate !== 'paper') override.mate = 'none'
+    const needsPaper =
+      (ev.mate && src.mate === 'paper') ||
+      (ev.captured && src.capture === 'paper') ||
+      src.move === 'paper'
+    if (!needsPaper) return
+    const prev = { ...fx.loadout }
+    Object.assign(fx.loadout, override)
+    try { paperRef.current.move(ev) } finally { Object.assign(fx.loadout, prev) }
   }, [p.paperMoveEvent?.key])
+
+  useEffect(() => {
+    const ev = p.moveFxEvent
+    if (!ev || !studioRef.current) return
+    if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    const prismatic = Boolean(p.prismatic || ev.prismatic)
+    const src = getVfxSource()
+    if (!prismatic && src.move !== 'studio') return
+    const moveFx = ev.useDefault ? 'ink_outline' : (p.moveFx ?? getEquippedMoveFx())
+    studioRef.current.playMoveFx({ from: ev.from, to: ev.to, moveFx, prismatic })
+  }, [p.moveFxEvent?.key])
+
+  useEffect(() => {
+    const ev = p.capFxEvent
+    if (!ev || !studioRef.current) return
+    if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    const prismatic = Boolean(p.prismatic || ev.prismatic)
+    const src = getVfxSource()
+    if (!prismatic && src.capture !== 'studio') return
+    const captureFx = ev.useDefault ? 'cap_ink_blot' : (p.captureFx ?? getEquippedCaptureFx())
+    studioRef.current.playCaptureFx({ sq: ev.sq, captureFx, capturedCode: ev.capturedCode, prismatic })
+  }, [p.capFxEvent?.key])
+
+  useEffect(() => {
+    const fx = p.fx
+    if (!fx || !studioRef.current) return
+    if (!settings.get('effects', true) || settings.get<'full' | 'minimal' | 'off'>('fxMode', 'full') === 'off') return
+    const prismatic = Boolean(p.prismatic || fx.prismatic)
+    const isMate = fx.kind === 'mate' || fx.kind === 'smothered' || fx.kind === 'backrank' || fx.kind === 'scholars' || fx.kind === 'fools'
+    if (isMate) {
+      const src = getVfxSource()
+      if (!prismatic && src.mate !== 'studio') return
+      studioRef.current.playFinisherFx({
+        finisher: p.finisher ?? getEquippedFinisher(),
+        src: fx.src,
+        targetKing: fx.targets[0] ?? fx.src,
+        winner: fx.winner ?? 'w',
+        kingCode: fx.kingCode,
+        prismatic,
+      })
+    } else {
+      studioRef.current.playTacticFx({ fx, prismatic })
+    }
+  }, [p.fxKey])
 
   // Clear drawn arrows/marks whenever the board pieces change (any move or new puzzle)
   useEffect(() => {
@@ -376,10 +453,7 @@ export function Board(p: BoardProps) {
           if (drag && drag.from === pc.sq) return null
           return <SpringPiece key={pc.sq + pc.code} code={pc.code} x={x} y={y} size={s} kick={kicks[pc.sq]} stiffness={p.animMs ? Math.max(120, 260000 / (p.animMs * p.animMs) * 4) : 380} />
         })}
-        {/* move outline + capture + tactic flourishes */}
-        {p.moveFxEvent && <MoveFxLayer key={p.moveFxEvent.key} from={p.moveFxEvent.from} to={p.moveFxEvent.to} moveFx={p.moveFxEvent.useDefault ? 'ink_outline' : p.moveFx} prismatic={p.prismatic || p.moveFxEvent.prismatic} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
-        {p.capFxEvent && <CaptureFxLayer key={'c' + p.capFxEvent.key} sq={p.capFxEvent.sq} captureFx={p.capFxEvent.useDefault ? 'cap_ink_blot' : p.captureFx} prismatic={p.prismatic || p.capFxEvent.prismatic} s={s} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
-        {p.fx && <FxLayer key={p.fxKey} fx={p.fx} s={s} finisher={p.finisher} c={(sq) => { const q = sqXY(sq, p.orientation); return { x: (q.x + 0.5) * s, y: (q.y + 0.5) * s } }} />}
+        {/* StudioVfx tactic banner */}
         {p.fx && <FxBanner key={'b' + p.fxKey} fx={p.fx} />}
         {/* arrows */}
         <svg className="arrows" width={size} height={size}>

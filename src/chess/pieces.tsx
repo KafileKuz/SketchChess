@@ -5,7 +5,7 @@ import type { JSX } from 'react'
 
 export type PieceCode = 'wp' | 'wn' | 'wb' | 'wr' | 'wq' | 'wk' | 'bp' | 'bn' | 'bb' | 'br' | 'bq' | 'bk'
 
-const SHAPES: Record<string, string> = {
+export const SHAPES: Record<string, string> = {
   p: 'M50 18c-9 0-15 7-15 15 0 5 2 9 6 12-7 4-11 11-12 20h42c-1-9-5-16-12-20 4-3 6-7 6-12 0-8-6-15-15-15zM24 70c-3 0-5 3-5 6v6h62v-6c0-3-2-6-5-6z',
   r: 'M27 16v16l7 6v26l-8 6v12h48V70l-8-6V38l7-6V16h-10v7h-7v-7H44v7h-7v-7zM34 38h32',
   n: 'M30 82h48c0-18-3-34-10-46-6-10-14-17-24-19l-2 8-8 4-12 18c-2 4 0 8 4 9l7-1 10-7c-2 10-9 18-13 34z M44 34a3 3 0 1 0 0.1 0',

@@ -4,6 +4,30 @@ import { spendCoins } from '../store/shop'
 
 export type PaperSlot = 'trail' | 'land' | 'capture' | 'mate'
 export type PaperRarity = 'common' | 'rare' | 'epic' | 'legendary'
+export type VfxEngineChoice = 'studio' | 'paper'
+
+export interface VfxSourcePrefs {
+  move: VfxEngineChoice
+  capture: VfxEngineChoice
+  mate: VfxEngineChoice
+}
+
+const SRC_KEY = 'sketch.vfxSource'
+export function getVfxSource(): VfxSourcePrefs {
+  try {
+    const raw = localStorage.getItem(SRC_KEY)
+    if (!raw) return { move: 'studio', capture: 'studio', mate: 'studio' }
+    return { move: 'studio', capture: 'studio', mate: 'studio', ...JSON.parse(raw) }
+  } catch {
+    return { move: 'studio', capture: 'studio', mate: 'studio' }
+  }
+}
+
+export function setVfxSource(slot: keyof VfxSourcePrefs, engine: VfxEngineChoice) {
+  const next = { ...getVfxSource(), [slot]: engine }
+  localStorage.setItem(SRC_KEY, JSON.stringify(next))
+  notify()
+}
 
 export interface PaperFxMeta {
   id: string
@@ -27,6 +51,8 @@ export interface PaperMovePayload {
   winner?: 'w' | 'b'
   castle?: { rook: { from: Square; to: Square } }
   promotion?: boolean
+  sprite?: HTMLCanvasElement
+  prismatic?: boolean
   loadoutOverride?: Partial<Record<PaperSlot, string>>
   key: number
 }
@@ -97,6 +123,11 @@ export function equipPaperFx(slot: PaperSlot, id: string) {
   if (!fx) return
   if (!isPaperOwned(id)) return
   fx.equip(slot, id)
+  if (id !== 'none') {
+    if (slot === 'trail' || slot === 'land') setVfxSource('move', 'paper')
+    else if (slot === 'capture') setVfxSource('capture', 'paper')
+    else if (slot === 'mate') setVfxSource('mate', 'paper')
+  }
   notify()
 }
 
@@ -136,6 +167,8 @@ export function usePaperShop() {
   return {
     fxAvailable: !!getPaperFX(),
     loadout: getPaperLoadout(),
+    vfxSource: getVfxSource(),
+    setVfxSource,
     owned: getPaperOwned(),
     list: (cat?: string) => getPaperFX()?.list(cat) ?? [],
     equip: equipPaperFx,

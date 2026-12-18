@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import { Board } from '../components/Board'
+import { getPieceSprite } from '../chess/pieceSprites'
 import { useBoardGame } from '../game/useBoardGame'
-import { getPaperFX, usePaperShop, type PaperFxInstance, type PaperFxMeta, type PaperSlot } from '../effects/paperBridge'
+import { getPaperFX, setVfxSource, usePaperShop, type PaperFxInstance, type PaperFxMeta, type PaperSlot } from '../effects/paperBridge'
+import type { StudioVfxInstance } from '../effects/studioVfx'
 import {
   SHOP_ITEMS,
   useShop,
@@ -32,28 +34,32 @@ export default function Shop() {
   const lk = isTh ? 'th' : 'en'
   const G = useBoardGame(CAP_FEN)
   const paperRef = useRef<PaperFxInstance | null>(null)
+  const studioRef = useRef<StudioVfxInstance | null>(null)
 
   const [tab, setTab] = useState<Tab>('paper_capture')
   const [pFin, setPFin] = useState<FinisherId>(finisher)
   const [pCap, setPCap] = useState<CaptureFxId>(captureFx)
   const [pMove, setPMove] = useState<MoveFxId>(moveFx)
   const [previewLabel, setPreviewLabel] = useState<string>('Paper Tear')
+  const [previewPrismatic, setPreviewPrismatic] = useState(false)
 
   const isPaperTab = tab.startsWith('paper_')
   const paperSlot = (isPaperTab ? tab.replace('paper_', '') : 'capture') as PaperSlot
 
   const previewPaperFx = (item: PaperFxMeta) => {
+    setPreviewPrismatic(false)
     setPreviewLabel(item.label)
+    studioRef.current?.clear()
     if (item.cat === 'mate') {
       G.load(MATE_FEN)
       setTimeout(() => {
-        paperRef.current?.play(item.id, { to: 'a8', king: 'g8', winner: 'w' })
+        paperRef.current?.play(item.id, { to: 'a8', king: 'g8', winner: 'w', sprite: getPieceSprite('bk') })
         playByName(getPaperFX()?.get(item.id)?.sfx || 'checkmate')
       }, 120)
     } else if (item.cat === 'capture') {
       G.load(CAP_FEN)
       setTimeout(() => {
-        paperRef.current?.play(item.id, { from: 'd2', to: 'd5', captured: 'q', capturedColor: 'b' })
+        paperRef.current?.play(item.id, { from: 'd2', to: 'd5', captured: 'q', capturedColor: 'b', sprite: getPieceSprite('bq') })
         playByName(getPaperFX()?.get(item.id)?.sfx || 'capture')
       }, 120)
     } else {
@@ -66,20 +72,45 @@ export default function Shop() {
   }
 
   const previewSvgFx = (item: ShopItem) => {
+    setPreviewPrismatic(false)
     setPreviewLabel(item.name[lk])
+    studioRef.current?.clear()
     if (item.finisher) {
-      setPFin(item.finisher)
+      const fin = item.finisher
+      setPFin(fin)
       G.load(MATE_FEN)
-      setTimeout(() => G.play('Ra8#'), 180)
+      setTimeout(() => {
+        studioRef.current?.playFinisherFx({ finisher: fin, src: 'a1', targetKing: 'g8', winner: 'w', kingCode: 'bk' })
+        playByName('checkmate')
+      }, 110)
     } else if (item.captureFx) {
-      setPCap(item.captureFx)
+      const cap = item.captureFx
+      setPCap(cap)
       G.load(CAP_FEN)
-      setTimeout(() => G.play('Rxd5'), 180)
+      setTimeout(() => {
+        studioRef.current?.playCaptureFx({ sq: 'd5', captureFx: cap, capturedCode: 'bq' })
+        playByName('capture')
+      }, 110)
     } else if (item.moveFx) {
-      setPMove(item.moveFx)
+      const mv = item.moveFx
+      setPMove(mv)
       G.load(MOVE_FEN)
-      setTimeout(() => G.play('Nf3'), 180)
+      setTimeout(() => {
+        studioRef.current?.playMoveFx({ from: 'g1', to: 'f3', moveFx: mv })
+        playByName('move')
+      }, 110)
     }
+  }
+
+  const previewPrismaticShowcase = () => {
+    setPreviewPrismatic(true)
+    setPreviewLabel(isTh ? 'Prismatic Kuz (ลับเฉพาะ)' : 'Prismatic Showcase (Kuz Secret)')
+    studioRef.current?.clear()
+    G.load(MATE_FEN)
+    setTimeout(() => {
+      studioRef.current?.playFinisherFx({ finisher: 'paper_rip', src: 'a1', targetKing: 'g8', winner: 'w', kingCode: 'bk', prismatic: true })
+      playByName('checkmate')
+    }, 110)
   }
 
   const handleBuySvg = (id: string, name: string, price: number) => {
@@ -114,24 +145,31 @@ export default function Shop() {
     (item.moveFx && moveFx === item.moveFx)
 
   const equipItem = (item: ShopItem) => {
-    if (item.finisher) equipFinisher(item.finisher)
-    else if (item.captureFx) equipCaptureFx(item.captureFx)
-    else if (item.moveFx) equipMoveFx(item.moveFx)
+    if (item.finisher) {
+      equipFinisher(item.finisher)
+      setVfxSource('mate', 'studio')
+    } else if (item.captureFx) {
+      equipCaptureFx(item.captureFx)
+      setVfxSource('capture', 'studio')
+    } else if (item.moveFx) {
+      equipMoveFx(item.moveFx)
+      setVfxSource('move', 'studio')
+    }
     playEquip()
-    showToast(isTh ? `สวมใส่ "${item.name[lk]}" แล้ว` : `Equipped "${item.name[lk]}"`)
+    showToast(isTh ? `สวมใส่ Studio "${item.name[lk]}" แล้ว` : `Equipped Studio "${item.name[lk]}"`)
   }
 
   const paperItems = isPaperTab ? paper.list(paperSlot) : []
   const svgItems = isPaperTab ? [] : SHOP_ITEMS.filter((x) => x.category === tab)
 
   const tabs: [Tab, string][] = [
-    ['paper_capture', isTh ? `Canvas กินหมาก (${paper.list('capture').length})` : `Canvas Capture (${paper.list('capture').length})`],
-    ['paper_trail', isTh ? `Canvas เส้นลาก (${paper.list('trail').length})` : `Canvas Trails (${paper.list('trail').length})`],
-    ['paper_land', isTh ? `Canvas ลงช่อง (${paper.list('land').length})` : `Canvas Landing (${paper.list('land').length})`],
-    ['paper_mate', isTh ? `Canvas เช็คเมท (${paper.list('mate').length})` : `Canvas Mate (${paper.list('mate').length})`],
-    ['finisher', isTh ? 'คัตซีนเช็คเมท (10)' : 'Cutscenes (10)'],
-    ['capture', isTh ? 'SVG กินหมาก (10)' : 'SVG Capture (10)'],
-    ['move', isTh ? 'SVG ขอบหมาก (16)' : 'SVG Outline (16)'],
+    ['paper_capture', isTh ? `PaperFX กินหมาก (${paper.list('capture').length})` : `PaperFX Capture (${paper.list('capture').length})`],
+    ['paper_trail', isTh ? `PaperFX เส้นลาก (${paper.list('trail').length})` : `PaperFX Trails (${paper.list('trail').length})`],
+    ['paper_land', isTh ? `PaperFX ลงช่อง (${paper.list('land').length})` : `PaperFX Landing (${paper.list('land').length})`],
+    ['paper_mate', isTh ? `PaperFX เช็คเมท (${paper.list('mate').length})` : `PaperFX Mate (${paper.list('mate').length})`],
+    ['finisher', isTh ? 'Studio เช็คเมท (10)' : 'Studio Finishers (10)'],
+    ['capture', isTh ? 'Studio กินหมาก (10)' : 'Studio Captures (10)'],
+    ['move', isTh ? 'Studio เส้นลาก (16)' : 'Studio Trails (16)'],
     ['meme', isTh ? 'มีม' : 'Memes'],
   ]
 
@@ -272,13 +310,20 @@ export default function Shop() {
             capFxEvent={G.capFxEvent}
             paperMoveEvent={G.paperMoveEvent}
             paperFxRef={paperRef}
+            studioFxRef={studioRef}
+            prismatic={previewPrismatic}
             finisher={pFin}
             captureFx={pCap}
             moveFx={pMove}
             interactive={false}
           />
+          <div className="row" style={{ marginTop: 10 }}>
+            <button type="button" className="prismatic-btn" onClick={previewPrismaticShowcase}>
+              <SparkIcon size={14} /> {isTh ? 'พรีวิว Prismatic Kuz' : 'Prismatic Showcase (Kuz Secret)'}
+            </button>
+          </div>
           <p className="hint" style={{ marginTop: 8 }}>
-            {isTh ? 'กด "ดูตัวอย่าง" ที่การ์ดใดก็ได้เพื่อทดสอบเอฟเฟกต์ + เสียงจริงบนกระดาน' : 'Click Preview on any card to watch its live canvas/SVG effect + PaperSFX audio.'}
+            {isTh ? 'กด "ดูตัวอย่าง" ที่การ์ดใดก็ได้เพื่อทดสอบเอฟเฟกต์ Canvas + เสียงจริงบนกระดาน (โหมดที่เลือกจะสลับอัตโนมัติ)' : 'Click Preview on any card to watch its live 60fps Canvas effect + audio. Equipping switches active engine cleanly.'}
           </p>
         </div>
       </div>

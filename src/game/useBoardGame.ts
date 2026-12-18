@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Chess, type Move, type Square } from 'chess.js'
 import type { PieceCode } from '../chess/pieces'
+import { getKingCode, getPieceSprite } from '../chess/pieceSprites'
 import { detectFx, type Fx } from '../effects/tactics'
 import type { PaperMovePayload, PaperSlot } from '../effects/paperBridge'
 import { sfx } from './sound'
@@ -35,10 +36,10 @@ const DEFAULT_OPPONENT_PAPER: Partial<Record<PaperSlot, string>> = {
 export function useBoardGame(startFen?: string) {
   const game = useRef(new Chess(startFen))
   const [fen, setFen] = useState(game.current.fen())
-  const [fx, setFx] = useState<Fx | null>(null)
+  const [fx, setFx] = useState<(Fx & { prismatic?: boolean; winner?: 'w' | 'b'; kingCode?: PieceCode }) | null>(null)
   const [fxKey, setFxKey] = useState(0)
   const [moveFxEvent, setMoveFxEvent] = useState<{ from: Square; to: Square; key: number; useDefault?: boolean; prismatic?: boolean } | null>(null)
-  const [capFxEvent, setCapFxEvent] = useState<{ sq: Square; key: number; useDefault?: boolean; prismatic?: boolean } | null>(null)
+  const [capFxEvent, setCapFxEvent] = useState<{ sq: Square; capturedCode?: PieceCode; key: number; useDefault?: boolean; prismatic?: boolean } | null>(null)
   const [paperMoveEvent, setPaperMoveEvent] = useState<PaperMovePayload | null>(null)
   const [specialCapture, setSpecialCapture] = useState<SpecialCaptureEvent | null>(null)
   const fxTimer = useRef(0)
@@ -89,6 +90,9 @@ export function useBoardGame(startFen?: string) {
 
         const loadoutOverride = actorOpts?.paperLoadout ?? (!isLocal ? DEFAULT_OPPONENT_PAPER : undefined)
 
+        const capturedCode = mv.captured ? ((mv.color === 'w' ? 'b' : 'w') + mv.captured) as PieceCode : undefined
+        const kingCode = g.isCheckmate() ? getKingCode(mv.color === 'w' ? 'b' : 'w') : undefined
+
         if (!fxMinimal) {
           setPaperMoveEvent({
             from: mv.from,
@@ -103,6 +107,8 @@ export function useBoardGame(startFen?: string) {
             winner: g.isCheckmate() ? mv.color : undefined,
             castle,
             promotion: !!mv.promotion,
+            sprite: capturedCode ? getPieceSprite(capturedCode) : (kingCode ? getPieceSprite(kingCode) : undefined),
+            prismatic: actorOpts?.prismatic,
             loadoutOverride,
             key: k,
           })
@@ -114,7 +120,7 @@ export function useBoardGame(startFen?: string) {
 
         if (mv.captured && !g.isCheckmate()) {
           clearTimeout(capTimer.current)
-          setCapFxEvent({ sq: mv.to, key: k, useDefault: !isLocal, prismatic: actorOpts?.prismatic })
+          setCapFxEvent({ sq: mv.to, capturedCode, key: k, useDefault: !isLocal, prismatic: actorOpts?.prismatic })
           capTimer.current = window.setTimeout(() => setCapFxEvent(null), 1300)
 
           const specKind: SpecialCaptureEvent['kind'] | null =
@@ -133,7 +139,7 @@ export function useBoardGame(startFen?: string) {
 
         if (list.length) {
           clearTimeout(fxTimer.current)
-          setFx(list[0]); setFxKey((n) => n + 1)
+          setFx({ ...list[0], prismatic: actorOpts?.prismatic, winner: g.isCheckmate() ? mv.color : undefined, kingCode }); setFxKey((n) => n + 1)
           fxTimer.current = window.setTimeout(() => setFx(null), list[0].kind.includes('mate') ? 4000 : 2200)
         }
       }
