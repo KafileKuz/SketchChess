@@ -180,7 +180,10 @@ export function Board(p: BoardProps) {
       override.trail = 'none'
       override.land = 'none'
     }
-    if (src.mate !== 'paper') override.mate = 'none'
+    if (src.mate !== 'paper') {
+      override.mate = 'none'
+      override.finisher = 'off'
+    }
     const needsPaper =
       (ev.mate && src.mate === 'paper') ||
       (ev.captured && src.capture === 'paper') ||

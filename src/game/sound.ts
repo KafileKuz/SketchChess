@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { Chess, Move } from 'chess.js'
 import type { FxKind } from '../effects/tactics'
 import { getEquippedCaptureFx } from '../store/shop'
@@ -16,7 +17,46 @@ declare global {
   }
 }
 
-// Synthesised Web Audio API sound engine powered by PaperSFX v1 + custom sniper crack fallback.
+export type CustomSfxSlot =
+  | 'move'
+  | 'capture'
+  | 'check'
+  | 'checkmate'
+  | 'finisher'
+  | 'castle'
+  | 'promote'
+  | 'win'
+  | 'lose'
+  | 'draw'
+  | 'brilliant'
+  | 'blunder'
+  | 'click'
+
+export interface CustomSfxSlotMeta {
+  key: CustomSfxSlot
+  labelEn: string
+  labelTh: string
+  descEn: string
+  descTh: string
+}
+
+export const CUSTOM_SFX_SLOTS: CustomSfxSlotMeta[] = [
+  { key: 'move', labelEn: 'Move', labelTh: 'เดินหมาก', descEn: 'Standard piece slide/tap', descTh: 'เสียงเดินหมากปกติ' },
+  { key: 'capture', labelEn: 'Capture', labelTh: 'กินหมาก', descEn: 'Piece captured', descTh: 'เสียงกินหมาก' },
+  { key: 'check', labelEn: 'Check', labelTh: 'รุก (Check)', descEn: 'King put in check', descTh: 'เสียงเตือนเมื่อโดนรุก' },
+  { key: 'checkmate', labelEn: 'Checkmate', labelTh: 'รุกฆาต (Mate)', descEn: 'Checkmate end', descTh: 'เสียงจบเกมเช็คเมท' },
+  { key: 'finisher', labelEn: 'Finisher', labelTh: 'ท่าปิดเกม', descEn: 'Piece finisher accent', descTh: 'เสียงท่าปิดเกมเฉพาะหมาก' },
+  { key: 'castle', labelEn: 'Castle', labelTh: 'เข้าป้อม (Castle)', descEn: 'King + Rook castling', descTh: 'เสียงเข้าป้อม' },
+  { key: 'promote', labelEn: 'Promote', labelTh: 'เลื่อนขั้น (Promote)', descEn: 'Pawn promotion', descTh: 'เสียงโปรโมตเบี้ย' },
+  { key: 'win', labelEn: 'Win', labelTh: 'ชนะ (Win)', descEn: 'Victory cue', descTh: 'เสียงเมื่อชนะเกม' },
+  { key: 'lose', labelEn: 'Lose', labelTh: 'แพ้ (Lose)', descEn: 'Defeat cue', descTh: 'เสียงเมื่อแพ้เกม' },
+  { key: 'draw', labelEn: 'Draw', labelTh: 'เสมอ (Draw)', descEn: 'Draw cue', descTh: 'เสียงเมื่อเสมอ' },
+  { key: 'brilliant', labelEn: 'Brilliant', labelTh: 'ตาเดินยอดเยี่ยม (!!)', descEn: 'Brilliant move cue', descTh: 'เสียงป้าย Brilliant' },
+  { key: 'blunder', labelEn: 'Blunder', labelTh: 'ตาเดินพลาด (??)', descEn: 'Blunder move cue', descTh: 'เสียงป้าย Blunder' },
+  { key: 'click', labelEn: 'UI Click', labelTh: 'คลิกปุ่ม', descEn: 'Navigation & buttons', descTh: 'เสียงคลิกปุ่มทั่วไป' },
+]
+
+// Sound settings helpers
 let ctx: AudioContext | null = null
 export const isSoundEnabled = () => localStorage.getItem('mis.sound') !== 'false' && localStorage.getItem('paper.sound') !== 'false'
 export const isUiSoundEnabled = () => isSoundEnabled() && localStorage.getItem('mis.uiSounds') !== 'false'
@@ -42,15 +82,215 @@ export function setVolume(v: number) {
   window.PaperSFX?.setVolume(clamped)
 }
 
-// Sync initial state on module load
 if (typeof window !== 'undefined' && window.PaperSFX) {
   window.PaperSFX.setEnabled(isSoundEnabled())
   window.PaperSFX.setVolume(getVolume())
 }
 
-const getCtx = () => (ctx ??= new AudioContext())
+const getCtx = (): AudioContext => {
+  if (!ctx) ctx = new AudioContext()
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => { /* ignore */ })
+  }
+  return ctx
+}
 
-function tone(freq: number, dur: number, type: OscillatorType = 'triangle', vol = 0.25, delay = 0, endFreq = freq * 0.5) {
+/* ================= Custom Audio Pack (IndexedDB + public/sfx/manifest.json) ================= */
+const DB_NAME = 'sketchchess-custom-sfx'
+const STORE_NAME = 'clips'
+
+interface StoredClip {
+  slot: CustomSfxSlot
+  name: string
+  type: string
+  data: ArrayBuffer
+}
+
+const userBuffers = new Map<string, AudioBuffer>()
+const userNames = new Map<string, string>()
+const staticBuffers = new Map<string, AudioBuffer>()
+const staticNames = new Map<string, string>()
+const sfxSubs = new Set<() => void>()
+let initStarted = false
+
+const notifySfx = () => sfxSubs.forEach((fn) => fn())
+
+function openSfxDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: 'slot' })
+      }
+    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+}
+
+async function decodeBytes(buf: ArrayBuffer): Promise<AudioBuffer> {
+  const c = getCtx()
+  const copy = buf.slice(0)
+  return await c.decodeAudioData(copy)
+}
+
+async function loadAllUserClips() {
+  if (typeof indexedDB === 'undefined') return
+  try {
+    const db = await openSfxDb()
+    const items = await new Promise<StoredClip[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly')
+      const req = tx.objectStore(STORE_NAME).getAll()
+      req.onsuccess = () => resolve((req.result || []) as StoredClip[])
+      req.onerror = () => reject(req.error)
+    })
+    db.close()
+    for (const item of items) {
+      userNames.set(item.slot, item.name)
+      try {
+        const decoded = await decodeBytes(item.data)
+        userBuffers.set(item.slot, decoded)
+      } catch {
+        // Keep filename visible even if decoding is deferred until gesture
+      }
+    }
+    if (items.length) notifySfx()
+  } catch { /* IndexedDB unavailable */ }
+}
+
+async function loadStaticManifest() {
+  if (typeof fetch === 'undefined') return
+  try {
+    const res = await fetch('/sfx/manifest.json', { cache: 'no-cache' })
+    if (!res.ok) return
+    const manifest = (await res.json()) as Record<string, string>
+    if (!manifest || typeof manifest !== 'object') return
+    const entries = Object.entries(manifest)
+    await Promise.all(entries.map(async ([slot, filename]) => {
+      if (typeof filename !== 'string' || !filename.trim()) return
+      try {
+        const audioRes = await fetch(`/sfx/${filename.replace(/^\/+/, '')}`)
+        if (!audioRes.ok) return
+        const ab = await audioRes.arrayBuffer()
+        const decoded = await decodeBytes(ab)
+        staticBuffers.set(slot, decoded)
+        staticNames.set(slot, filename)
+      } catch { /* skip broken optional file */ }
+    }))
+    if (entries.length) notifySfx()
+  } catch { /* no manifest configured */ }
+}
+
+export function ensureCustomSfxLoaded() {
+  if (initStarted || typeof window === 'undefined') return
+  initStarted = true
+  void loadAllUserClips()
+  void loadStaticManifest()
+}
+
+if (typeof window !== 'undefined') {
+  ensureCustomSfxLoaded()
+}
+
+function playBuffer(buf: AudioBuffer, gainScale = 1): boolean {
+  if (!isSoundEnabled()) return false
+  try {
+    const c = getCtx()
+    const src = c.createBufferSource()
+    src.buffer = buf
+    const gn = c.createGain()
+    gn.gain.value = Math.max(0, Math.min(1, getVolume() * gainScale))
+    src.connect(gn).connect(c.destination)
+    src.start(0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function playCustomSlot(slot: string, gainScale = 1): boolean {
+  if (!isSoundEnabled()) return false
+  const uBuf = userBuffers.get(slot)
+  if (uBuf) return playBuffer(uBuf, gainScale)
+  const sBuf = staticBuffers.get(slot)
+  if (sBuf) return playBuffer(sBuf, gainScale)
+  return false
+}
+
+export async function saveCustomSfx(slot: CustomSfxSlot, file: File): Promise<void> {
+  const data = await file.arrayBuffer()
+  const decoded = await decodeBytes(data)
+  const db = await openSfxDb()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite')
+    tx.objectStore(STORE_NAME).put({ slot, name: file.name, type: file.type, data } satisfies StoredClip)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
+  db.close()
+  userBuffers.set(slot, decoded)
+  userNames.set(slot, file.name)
+  notifySfx()
+}
+
+export async function removeCustomSfx(slot: CustomSfxSlot): Promise<void> {
+  userBuffers.delete(slot)
+  userNames.delete(slot)
+  if (typeof indexedDB !== 'undefined') {
+    const db = await openSfxDb()
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      tx.objectStore(STORE_NAME).delete(slot)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+    db.close()
+  }
+  notifySfx()
+}
+
+export async function clearAllCustomSfx(): Promise<void> {
+  userBuffers.clear()
+  userNames.clear()
+  if (typeof indexedDB !== 'undefined') {
+    const db = await openSfxDb()
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      tx.objectStore(STORE_NAME).clear()
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+    db.close()
+  }
+  notifySfx()
+}
+
+export function getCustomSfxList(): Record<string, { name: string; source: 'upload' | 'manifest' }> {
+  const out: Record<string, { name: string; source: 'upload' | 'manifest' }> = {}
+  staticNames.forEach((name, slot) => { out[slot] = { name, source: 'manifest' } })
+  userNames.forEach((name, slot) => { out[slot] = { name, source: 'upload' } })
+  return out
+}
+
+export function useCustomSfx() {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    ensureCustomSfxLoaded()
+    const fn = () => tick((n) => n + 1)
+    sfxSubs.add(fn)
+    return () => { sfxSubs.delete(fn) }
+  }, [])
+  return {
+    list: getCustomSfxList(),
+    save: saveCustomSfx,
+    remove: removeCustomSfx,
+    clearAll: clearAllCustomSfx,
+  }
+}
+
+/* ================= Clean Warm Acoustic Fallbacks ================= */
+function tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.2, delay = 0, endFreq = freq * 0.55) {
   if (!isSoundEnabled()) return
   try {
     const v = vol * getVolume()
@@ -65,7 +305,7 @@ function tone(freq: number, dur: number, type: OscillatorType = 'triangle', vol 
   } catch { /* audio unavailable */ }
 }
 
-function noise(dur: number, freqStart: number, freqEnd: number, q = 1.5, vol = 0.25, delay = 0) {
+function noise(dur: number, freqStart: number, freqEnd: number, q = 1.2, vol = 0.16, delay = 0) {
   if (!isSoundEnabled()) return
   try {
     const v = vol * getVolume()
@@ -91,6 +331,7 @@ function noise(dur: number, freqStart: number, freqEnd: number, q = 1.5, vol = 0
 
 function playPaper(name: string, fallback?: () => void) {
   if (!isSoundEnabled()) return
+  if (playCustomSlot(name)) return
   if (window.PaperSFX) {
     window.PaperSFX.setEnabled(true)
     window.PaperSFX.setVolume(getVolume())
@@ -99,107 +340,175 @@ function playPaper(name: string, fallback?: () => void) {
   fallback?.()
 }
 
-// Acoustic physical-modeled wood & paper audio engine — warm resonance, crisp felt taps, paper tears & chimes.
 export const playMove = () => {
-  tone(165, 0.048, 'sine', 0.28, 0, 88)
-  tone(330, 0.024, 'triangle', 0.09, 0, 190)
-  noise(0.022, 950, 480, 0.9, 0.05)
+  if (playCustomSlot('move')) return
+  tone(175, 0.052, 'sine', 0.24, 0, 88)
+  noise(0.025, 1100, 520, 0.9, 0.06)
 }
 
 export const playCapture = () => {
-  tone(140, 0.085, 'triangle', 0.3, 0, 58)
-  tone(280, 0.04, 'sine', 0.14, 0, 120)
-  noise(0.075, 1300, 420, 1.0, 0.15)
+  if (playCustomSlot('capture')) return
+  tone(148, 0.078, 'triangle', 0.24, 0, 62)
+  noise(0.065, 1280, 480, 1.0, 0.13)
 }
 
-export const playCaptureRip = () => playPaper('tear', () => {
-  noise(0.14, 1100, 2600, 2.0, 0.28, 0)
-  tone(150, 0.14, 'triangle', 0.24, 0.01, 70)
-})
-
-export const playScissors = () => playPaper('scissors', () => {
-  noise(0.06, 3200, 4800, 2.6, 0.22, 0)
-  noise(0.06, 3400, 5000, 2.6, 0.22, 0.07)
-})
-
-export const playEraser = () => playPaper('eraser', () => {
-  noise(0.09, 600, 1100, 1.1, 0.2, 0)
-  noise(0.09, 700, 1200, 1.1, 0.18, 0.08)
-})
-
-export const playStamp = () => playPaper('stamp', () => {
-  tone(110, 0.12, 'triangle', 0.34, 0, 50)
-  noise(0.06, 900, 400, 1.0, 0.2, 0)
-})
-
-export const playBurn = () => playPaper('burn', () => noise(0.45, 900, 2400, 1.2, 0.2))
-export const playCrumple = () => playPaper('crumple', () => noise(0.28, 1500, 4500, 1.6, 0.24))
-
-export const playCastle = () => playPaper('castle', () => {
-  playMove()
-  setTimeout(playMove, 95)
-})
-
-export const playCheck = () => {
-  tone(587, 0.11, 'sine', 0.18, 0, 440)
-  tone(880, 0.18, 'triangle', 0.15, 0.045, 784)
+export const playCaptureRip = () => {
+  if (playCustomSlot('capture')) return
+  playPaper('tear', playCapture)
 }
 
-export const playPromote = () => {
-  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.22, 'sine', 0.18, i * 0.06, f * 1.005))
+export const playScissors = () => {
+  if (playCustomSlot('capture')) return
+  playPaper('scissors', playCapture)
 }
 
-export const playPrismatic = () => {
-  [587.33, 739.99, 880, 1174.66, 1479.98].forEach((f, i) => {
-    tone(f, 0.42, 'sine', 0.16, i * 0.055, f * 1.01)
-    tone(f * 1.5, 0.28, 'triangle', 0.07, i * 0.055 + 0.02, f * 1.49)
+export const playEraser = () => {
+  if (playCustomSlot('capture')) return
+  playPaper('eraser', playCapture)
+}
+
+export const playStamp = () => {
+  if (playCustomSlot('capture')) return
+  playPaper('stamp', () => {
+    tone(115, 0.11, 'sine', 0.24, 0, 52)
+    noise(0.05, 850, 380, 1.0, 0.12, 0)
   })
 }
 
-export const playPaperRip = () => playPaper('checkmate', () => {
-  noise(0.18, 900, 2200, 2.2, 0.34, 0)
-  noise(0.18, 1200, 2800, 2.0, 0.32, 0.14)
-  noise(0.16, 1500, 3200, 1.8, 0.24, 0.28)
-  tone(130, 0.42, 'triangle', 0.32, 0.05, 42)
-})
+export const playBurn = () => playPaper('burn', () => noise(0.38, 1000, 450, 1.1, 0.14))
+export const playCrumple = () => playPaper('crumple', () => noise(0.24, 1400, 3600, 1.3, 0.16))
+
+export const playCastle = () => {
+  if (playCustomSlot('castle')) return
+  playPaper('castle', () => {
+    playMove()
+    setTimeout(playMove, 105)
+  })
+}
+
+export const playCheck = () => {
+  if (playCustomSlot('check')) return
+  tone(587.33, 0.12, 'sine', 0.14, 0, 587.33)
+  tone(880, 0.18, 'sine', 0.13, 0.065, 880)
+}
+
+export const playPromote = () => {
+  if (playCustomSlot('promote')) return
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.22, 'sine', 0.13, i * 0.06, f * 1.003))
+}
+
+export const playPrismatic = () => {
+  if (playCustomSlot('finisher')) return
+  [523.25, 659.25, 783.99, 987.77, 1318.5].forEach((f, i) => {
+    tone(f, 0.36, 'sine', 0.11, i * 0.06, f * 1.002)
+  })
+}
+
+export const playFinisherSfx = () => {
+  if (playCustomSlot('finisher')) return
+  if (playCustomSlot('checkmate')) return
+  playPaper('fRadiance', () => {
+    [392, 493.88, 587.33, 783.99].forEach((f, i) => tone(f, 0.42, 'sine', 0.11, i * 0.07, f))
+  })
+}
+
+export const playPaperRip = () => {
+  if (playCustomSlot('checkmate')) return
+  playPaper('checkmate', () => {
+    tone(140, 0.12, 'sine', 0.24, 0, 62)
+    ;[392, 523.25, 659.25, 783.99].forEach((f, i) => tone(f, 0.45, 'sine', 0.11, 0.08 + i * 0.09, f))
+  })
+}
 
 export const playSniper = () => {
-  tone(1450, 0.08, 'sine', 0.12, 0, 1900)
-  noise(0.14, 3000, 350, 0.9, 0.32, 0.16)
-  tone(180, 0.16, 'sawtooth', 0.14, 0.16, 55)
+  if (playCustomSlot('finisher')) return
+  // Clean crisp acoustic snap (no sawtooth laser whine)
+  tone(220, 0.055, 'sine', 0.22, 0, 88)
+  noise(0.08, 1900, 480, 1.1, 0.18, 0.04)
+  tone(587.33, 0.24, 'sine', 0.1, 0.16, 587.33)
 }
 
 export const playTactic = () => playPaper('great', () => {
-  tone(523, 0.16, 'triangle', 0.2, 0, 520)
-  tone(784, 0.22, 'sine', 0.18, 0.07, 780)
+  tone(523.25, 0.16, 'sine', 0.13, 0, 523.25)
+  tone(783.99, 0.22, 'sine', 0.12, 0.07, 783.99)
 })
 
-export const playBrilliant = () => playPaper('brilliant', () => {
-  [659, 830, 988, 1318].forEach((f, i) => tone(f, 0.24, 'sine', 0.17, i * 0.06, f * 1.01))
-})
+export const playBrilliant = () => {
+  if (playCustomSlot('brilliant')) return
+  playPaper('brilliant', () => {
+    [659.25, 783.99, 987.77, 1318.5].forEach((f, i) => tone(f, 0.26, 'sine', 0.12, i * 0.06, f))
+  })
+}
 
 export const playBlunder = () => {
-  tone(220, 0.14, 'triangle', 0.17, 0, 165)
-  tone(165, 0.22, 'sine', 0.16, 0.11, 110)
+  if (playCustomSlot('blunder')) return
+  tone(220, 0.16, 'triangle', 0.12, 0, 165)
+  tone(174.61, 0.22, 'sine', 0.11, 0.1, 130.81)
 }
 
 export const playCoin = () => playPaper('coin', () => {
-  tone(1318, 0.09, 'sine', 0.16, 0, 1318)
-  tone(1760, 0.2, 'sine', 0.16, 0.07, 1760)
+  tone(1046.5, 0.1, 'sine', 0.11, 0, 1046.5)
+  tone(1318.5, 0.18, 'sine', 0.11, 0.06, 1318.5)
 })
 
-export const playWin = () => playPaper('win', () => playBrilliant())
-export const playLose = () => playPaper('lose', () => playBlunder())
-export const playDraw = () => playPaper('draw', () => playMove())
-export const playClick = () => { if (isUiSoundEnabled()) playPaper('click') }
+export const playWin = () => { if (!playCustomSlot('win')) playPaper('win', () => playBrilliant()) }
+export const playLose = () => { if (!playCustomSlot('lose')) playPaper('lose', () => playBlunder()) }
+export const playDraw = () => { if (!playCustomSlot('draw')) playPaper('draw', () => playMove()) }
+export const playClick = () => { if (isUiSoundEnabled() && !playCustomSlot('click')) playPaper('click') }
 export const playPage = () => { if (isUiSoundEnabled()) playPaper('page') }
 export const playEquip = () => playPaper('equip', () => playStamp())
 export const playBuy = () => playPaper('buy', () => playCoin())
 export const playError = () => playPaper('error', () => playBlunder())
 export const playWelcome = () => playPaper('welcome', () => playBrilliant())
-export const playByName = (name: string) => playPaper(name)
+
+const PAPER_SFX_SLOT_ALIAS: Record<string, CustomSfxSlot> = {
+  move: 'move',
+  moveSoft: 'move',
+  capture: 'capture',
+  proCapture: 'capture',
+  tear: 'capture',
+  tearH: 'capture',
+  tearDiag: 'capture',
+  crumple: 'capture',
+  scratchOut: 'capture',
+  burn: 'capture',
+  scissors: 'capture',
+  splat: 'capture',
+  eraser: 'capture',
+  shatter: 'capture',
+  check: 'check',
+  checkmate: 'checkmate',
+  proMate: 'checkmate',
+  matePrism: 'checkmate',
+  proFin: 'finisher',
+  fSniper: 'finisher',
+  fRadiance: 'finisher',
+  fSiege: 'finisher',
+  fStomp: 'finisher',
+  fSlayer: 'finisher',
+  fPhantom: 'finisher',
+  fCurtain: 'finisher',
+  castle: 'castle',
+  promote: 'promote',
+  win: 'win',
+  lose: 'lose',
+  draw: 'draw',
+  brilliant: 'brilliant',
+  blunder: 'blunder',
+  click: 'click',
+}
+
+export const playByName = (name: string) => {
+  const slot = PAPER_SFX_SLOT_ALIAS[name]
+  if (slot && playCustomSlot(slot)) return
+  playPaper(name)
+}
 
 const PAPER_CAP_SFX: Record<string, string> = {
+  proLift: 'proCapture',
+  proFold: 'proCapture',
+  proSlip: 'proCapture',
+  proInk: 'proCapture',
   paperTear: 'tear',
   paperTearH: 'tearH',
   paperTearDiag: 'tearDiag',
@@ -209,6 +518,7 @@ const PAPER_CAP_SFX: Record<string, string> = {
   scissorCut: 'scissors',
   inkSplat: 'splat',
   eraserWipe: 'eraser',
+  prismShatter: 'shatter',
 }
 
 export function sfx(mv: Move, g: Chess, fxKind?: FxKind) {
@@ -220,9 +530,10 @@ export function sfx(mv: Move, g: Chess, fxKind?: FxKind) {
   if (mv.promotion) { playPromote(); return }
   if (g.inCheck()) { playCheck(); return }
   if (mv.captured) {
+    if (playCustomSlot('capture')) return
     const paperCap = window.PaperFX?.loadout?.capture
     if (paperCap && paperCap !== 'none' && PAPER_CAP_SFX[paperCap]) {
-      playPaper(PAPER_CAP_SFX[paperCap], playCaptureRip)
+      playPaper(PAPER_CAP_SFX[paperCap], playCapture)
       return
     }
     const capFx = getEquippedCaptureFx()
@@ -237,5 +548,5 @@ export function sfx(mv: Move, g: Chess, fxKind?: FxKind) {
 }
 
 export const ding = (good: boolean) => good
-  ? playPaper('best', () => [659, 880].forEach((f, i) => tone(f, 0.18, 'sine', 0.18, i * 0.08, f)))
+  ? playPaper('best', () => [659.25, 880].forEach((f, i) => tone(f, 0.16, 'sine', 0.12, i * 0.08, f)))
   : playBlunder()

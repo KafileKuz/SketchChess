@@ -2,26 +2,55 @@ import { useEffect, useState } from 'react'
 import { getFxMode, settings, type FxMode } from '../game/useBoardGame'
 import { LANGS, useLang, type Lang } from '../i18n'
 import {
+  CUSTOM_SFX_SLOTS,
   getVolume,
+  playBlunder,
   playBrilliant,
-  playBurn,
-  playCaptureRip,
+  playByName,
+  playCapture,
+  playCastle,
+  playCheck,
+  playClick,
+  playDraw,
+  playFinisherSfx,
+  playLose,
   playMove,
   playPaperRip,
-  playSniper,
+  playPromote,
+  playWin,
   setSoundEnabled,
   setVolume as setAudioVolume,
+  useCustomSfx,
+  type CustomSfxSlot,
 } from '../game/sound'
 import { THEMES, useTheme } from '../store/theme'
 import { useElo } from '../store/elo'
 import { openFirstTimeGuide } from '../components/FirstTimeGuide'
-import { BookIcon, GlobeIcon, SparkIcon } from '../components/Icons'
+import { showToast } from '../components/Toast'
+import { BookIcon, GlobeIcon, PlayIcon, SparkIcon } from '../components/Icons'
+
+const TEST_BY_SLOT: Record<CustomSfxSlot, () => void> = {
+  move: playMove,
+  capture: playCapture,
+  check: playCheck,
+  checkmate: playPaperRip,
+  finisher: playFinisherSfx,
+  castle: playCastle,
+  promote: playPromote,
+  win: playWin,
+  lose: playLose,
+  draw: playDraw,
+  brilliant: playBrilliant,
+  blunder: playBlunder,
+  click: playClick,
+}
 
 export default function Settings() {
   const { lang, setLang, t } = useLang()
   const isTh = lang === 'th'
   const { theme, setTheme } = useTheme()
   const elo = useElo()
+  const customSfx = useCustomSfx()
 
   const [premoveOn, setPremoveOn] = useState(() => settings.get('premove', true))
   const [autoQueen, setAutoQueen] = useState(() => settings.get('autoQueen', false))
@@ -56,8 +85,26 @@ export default function Settings() {
     setAudioVolume(volume / 100)
   }, [premoveOn, autoQueen, confirmResign, liveEval, cutscenes, fxMode, coords, highlightLast, boardShake, effects, sound, uiSounds, volume, animMs])
 
+  const handleUploadSfx = async (slot: CustomSfxSlot, file?: File) => {
+    if (!file) return
+    try {
+      await customSfx.save(slot, file)
+      showToast(isTh ? `อัปโหลดเสียง "${slot}" แล้ว: ${file.name}` : `Loaded custom "${slot}" SFX: ${file.name}`)
+      TEST_BY_SLOT[slot]()
+    } catch {
+      showToast(isTh ? 'ไม่สามารถอ่านไฟล์เสียงนี้ได้ (รองรับ .mp3/.wav/.ogg)' : 'Could not decode audio file (use .mp3/.wav/.ogg)')
+    }
+  }
+
+  const handleResetSfx = async (slot: CustomSfxSlot) => {
+    await customSfx.remove(slot)
+    showToast(isTh ? `คืนค่าเสียง "${slot}" เป็นค่าเริ่มต้นแล้ว` : `Reset "${slot}" to default acoustic fallback`)
+  }
+
+  const hasUploaded = Object.values(customSfx.list).some((x) => x.source === 'upload')
+
   return (
-    <div className="page" style={{ maxWidth: 820 }}>
+    <div className="page" style={{ maxWidth: 920 }}>
       <h2 className="hand" style={{ marginTop: 0 }}>{t('settings')}</h2>
 
       <div className="settings-grid">
@@ -85,7 +132,7 @@ export default function Settings() {
 
         <div className="shop-card settings-card">
           <div className="tape r" />
-          <b>{isTh ? 'ระบบเสียงสังเคราะห์ (PaperSFX)' : 'Audio Engine (PaperSFX)'}</b>
+          <b>{isTh ? 'ระบบเสียง & ไฟล์เสียงกำหนดเอง (Custom SFX)' : 'Audio & Custom SFX Pack'}</b>
           <label><input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> {t('set_sound')}</label>
           <label><input type="checkbox" checked={uiSounds} onChange={(e) => setUiSounds(e.target.checked)} /> {isTh ? 'เสียงคลิกปุ่มและเปลี่ยนหน้า' : 'UI button & navigation clicks'}</label>
           <label>{isTh ? 'ระดับเสียงหลัก' : 'Master Volume'}: <b>{volume}%</b>
@@ -93,12 +140,17 @@ export default function Settings() {
           </label>
           <div className="row">
             <button onClick={() => playMove()}>{isTh ? 'เดินหมาก' : 'Move'}</button>
-            <button onClick={() => playCaptureRip()}>{isTh ? 'ฉีกกระดาษ' : 'Paper Tear'}</button>
-            <button onClick={() => playBurn()}>{isTh ? 'เผาไหม้' : 'Burn'}</button>
-            <button onClick={() => playSniper()}><SparkIcon size={14} /> Sniper</button>
+            <button onClick={() => playCapture()}>{isTh ? 'กินหมาก' : 'Capture'}</button>
+            <button onClick={() => playCheck()}>{isTh ? 'รุก' : 'Check'}</button>
             <button onClick={() => playPaperRip()}>{isTh ? 'เช็คเมท' : 'Checkmate'}</button>
             <button onClick={() => playBrilliant()}>Brilliant</button>
+            <button onClick={() => playFinisherSfx()}><SparkIcon size={13} /> Finisher</button>
           </div>
+          <p className="hint" style={{ fontSize: '.8rem', opacity: .75, margin: 0 }}>
+            {isTh
+              ? 'เสียงพื้นฐานถูกปรับเป็นเสียงไม้/กระดาษโทนอุ่นเรียบง่าย ไม่มีคลื่นเสียงแหลมแปลกๆ แล้ว'
+              : 'Built-in fallback audio uses clean warm wood & paper taps (zero harsh synth waves).'}
+          </p>
         </div>
 
         <div className="shop-card settings-card">
@@ -135,6 +187,81 @@ export default function Settings() {
           </p>
           <div className="row">
             <button onClick={() => openFirstTimeGuide()}><BookIcon size={14} /> {isTh ? 'เปิดคู่มือมือใหม่ครั้งแรก' : 'Open Beginner Guide'}</button>
+          </div>
+        </div>
+
+        <div className="shop-card settings-card sfx-pack-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <b>{isTh ? 'ชุดเสียงกำหนดเอง (Custom SFX Pack)' : 'Custom Audio Pack (Drop-In Your Own SFX)'}</b>
+              <p className="hint" style={{ fontSize: '.82rem', opacity: .78, margin: '3px 0 0' }}>
+                {isTh
+                  ? 'อัปโหลดไฟล์ .mp3 / .wav / .ogg เพื่อทดลองใช้ได้ทันที (บันทึกไว้ในเครื่องด้วย IndexedDB) หรือวางไฟล์ถาวรในโฟลเดอร์ public/sfx/ พร้อมแก้ไข manifest.json'
+                  : 'Upload .mp3 / .wav / .ogg files to swap sounds instantly (persisted in IndexedDB), or place files permanently inside public/sfx/ and list them in manifest.json.'}
+              </p>
+            </div>
+            {hasUploaded && (
+              <button
+                type="button"
+                style={{ flex: 'none', padding: '5px 12px', fontSize: '.78rem' }}
+                onClick={() => { void customSfx.clearAll(); showToast(isTh ? 'ล้างเสียงที่อัปโหลดทั้งหมดแล้ว' : 'Cleared all uploaded custom SFX') }}
+              >
+                {isTh ? 'รีเซ็ตทั้งหมด' : 'Reset All'}
+              </button>
+            )}
+          </div>
+
+          <div className="sfx-pack-list">
+            {CUSTOM_SFX_SLOTS.map((slot) => {
+              const info = customSfx.list[slot.key]
+              return (
+                <div key={slot.key} className="sfx-row">
+                  <div className="sfx-meta">
+                    <b>{isTh ? slot.labelTh : slot.labelEn}</b>
+                    <span className={`sfx-pill ${info ? 'custom' : ''}`}>
+                      {info
+                        ? `${info.source === 'upload' ? '★ ' : ''}${info.name}`
+                        : (isTh ? 'Default Acoustic' : 'Default Acoustic')}
+                    </span>
+                  </div>
+                  <div className="sfx-actions">
+                    <button
+                      type="button"
+                      title={isTh ? 'ทดลองฟัง' : 'Test'}
+                      onClick={() => {
+                        const fn = TEST_BY_SLOT[slot.key]
+                        if (fn) fn()
+                        else playByName(slot.key)
+                      }}
+                    >
+                      <PlayIcon size={11} />
+                    </button>
+                    <label className="sfx-upload-btn">
+                      {isTh ? 'อัปโหลด' : 'Upload'}
+                      <input
+                        type="file"
+                        accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0]
+                          e.target.value = ''
+                          void handleUploadSfx(slot.key, file)
+                        }}
+                      />
+                    </label>
+                    {info?.source === 'upload' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleResetSfx(slot.key)}
+                        title={isTh ? 'คืนค่าเริ่มต้น' : 'Reset'}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </div>
       </div>

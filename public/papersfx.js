@@ -110,59 +110,73 @@
     });
   }
 
-  /* ---------- the sound library ---------- */
+  /* ---------- the sound library (clean acoustic wood/paper — zero harsh square/sawtooth waves) ---------- */
   var LIB = {
-    move: function () { tap(0, rnd(0.93, 1.08)); },
-    moveSoft: function () { tap(0, rnd(1.1, 1.25), 0.6); },
-    capture: function () { tap(0, 0.8, 1.2); rip(0.03, 0.28, 0.26); },
-    tear: function () { tap(0, 0.8, 1); rip(0.02, 0.42, 0.34); },
-    tearH: function () { tap(0, 0.75, 1); rip(0.02, 0.5, 0.34); },
-    tearDiag: function () { tap(0, 0.85, 1); rip(0.02, 0.36, 0.34); crackle(8, 0.3, 0.1); },
-    crumple: function () { tap(0, 0.9, 0.8); crackle(34, 0.55, 0.03, 1500, 6500, 0.28); },
-    scratchOut: function () { tap(0, 0.9, 0.8); scratch(11, 0.55, 0.03, 0.2); },
-    burn: function () { tap(0, 0.9, 0.7); noise({ dur: 0.8, type: 'lowpass', f0: 1800, f1: 500, gain: 0.14 }); crackle(24, 0.8, 0.05, 900, 3500, 0.25); },
-    scissors: function () { tap(0, 0.95, 0.8); [0.05, 0.16, 0.27].forEach(function (w) { noise({ when: w, dur: 0.05, type: 'highpass', f0: 5000, q: 0.7, gain: 0.25 }); tone({ when: w, f0: 3200, f1: 2400, dur: 0.04, gain: 0.07, type: 'square' }); }); },
-    splat: function () { tap(0, 0.7, 1); noise({ dur: 0.18, type: 'lowpass', f0: 900, f1: 300, gain: 0.45 }); tone({ f0: 500, f1: 130, dur: 0.18, gain: 0.25 }); crackle(6, 0.25, 0.08, 600, 1800, 0.2); },
-    eraser: function () { tap(0, 0.95, 0.7); for (var i = 0; i < 5; i++) noise({ when: 0.04 + i * 0.09, dur: 0.08, type: 'bandpass', f0: 2300, q: 0.6, gain: 0.17 }); },
-    castle: function () { tap(0, 1, 1); tap(0.13, 1.15, 0.9); },
-    check: function () { scratch(3, 0.14, 0, 0.18); ting(0.14, 880, 0.2, 0.28); ting(0.26, 1175, 0.22, 0.45); },
+    proCapture: function () { tap(0, 0.9, 0.9); noise({ type: 'bandpass', f0: 2600, dur: 0.08, gain: 0.05, q: 1.0, when: 0.015 }); },
+    proFin: function () { tap(0, 0.85, 0.7); ting(0.12, 523.25, 0.1, 0.48); },
+    proMate: function () { tap(0, 0.75, 0.8); ting(0.05, 392, 0.12, 0.75); ting(0.18, 523.25, 0.11, 0.95); ting(0.32, 659.25, 0.1, 1.15); },
+    move: function () { tap(0, rnd(0.94, 1.06), 0.95); },
+    moveSoft: function () { tap(0, rnd(1.08, 1.22), 0.55); },
+    capture: function () { tap(0, 0.82, 1.1); noise({ dur: 0.09, type: 'bandpass', f0: 1400, f1: 680, q: 1.0, gain: 0.16, when: 0.015 }); },
+    tear: function () { tap(0, 0.82, 0.95); rip(0.02, 0.34, 0.24); },
+    tearH: function () { tap(0, 0.78, 0.95); rip(0.02, 0.38, 0.24); },
+    tearDiag: function () { tap(0, 0.86, 0.95); rip(0.02, 0.3, 0.24); crackle(6, 0.25, 0.08, 1800, 4800, 0.08); },
+    crumple: function () { tap(0, 0.9, 0.75); crackle(22, 0.42, 0.03, 1400, 4800, 0.18); },
+    scratchOut: function () { tap(0, 0.9, 0.75); scratch(8, 0.4, 0.02, 0.14); },
+    burn: function () { tap(0, 0.9, 0.65); noise({ dur: 0.55, type: 'lowpass', f0: 1500, f1: 420, gain: 0.12 }); crackle(16, 0.55, 0.04, 900, 2800, 0.16); },
+    scissors: function () { tap(0, 0.95, 0.75); [0.04, 0.13].forEach(function (w) { noise({ when: w, dur: 0.045, type: 'bandpass', f0: 3600, f1: 2400, q: 1.4, gain: 0.14 }); }); },
+    splat: function () { tap(0, 0.75, 0.95); noise({ dur: 0.14, type: 'lowpass', f0: 950, f1: 320, gain: 0.28 }); tone({ f0: 260, f1: 110, dur: 0.14, gain: 0.16, type: 'sine' }); },
+    eraser: function () { tap(0, 0.95, 0.7); for (var i = 0; i < 4; i++) noise({ when: 0.03 + i * 0.08, dur: 0.07, type: 'bandpass', f0: 1900, q: 0.8, gain: 0.13 }); },
+    castle: function () { tap(0, 1, 0.95); tap(0.12, 1.12, 0.85); },
+    check: function () { ting(0, 587.33, 0.13, 0.24); ting(0.08, 880, 0.12, 0.36); },
     checkmate: function () {
-      scratch(6, 0.5, 0, 0.18);
-      rip(0.85, 0.7, 0.38);
-      stamp(1.5, 1.1);
-      ting(1.65, 523, 0.2, 0.9); ting(1.77, 659, 0.2, 0.9); ting(1.89, 784, 0.2, 0.9); ting(2.03, 1047, 0.24, 1.4);
-      crackle(20, 1.2, 1.6, 2500, 7000, 0.12);
+      tap(0, 0.72, 1.0);
+      rip(0.06, 0.32, 0.2);
+      ting(0.14, 392, 0.13, 0.85);
+      ting(0.24, 523.25, 0.13, 0.95);
+      ting(0.36, 659.25, 0.12, 1.1);
+      ting(0.5, 783.99, 0.12, 1.3);
     },
-    promote: function () { arp([659, 784, 988, 1319, 1760], 0.07, 0, 'sine', 0.18, 0.4); noise({ when: 0.2, dur: 0.5, type: 'highpass', f0: 6000, gain: 0.05 }); },
-    start: function () { scratch(5, 0.3, 0, 0.18); tap(0.32, 1, 1); },
-    win: function () { arp([523, 659, 784, 1047], 0.11, 0, 'triangle', 0.22, 0.55); ting(0.5, 1568, 0.2, 1.2); crackle(28, 1.0, 0.3, 3000, 8000, 0.1); },
-    lose: function () { arp([392, 349, 311, 262], 0.18, 0, 'triangle', 0.2, 0.5); },
-    draw: function () { ting(0, 523, 0.18, 0.5); ting(0.18, 523, 0.14, 0.6); },
-    tick: function () { tone({ f0: 1500, f1: 900, dur: 0.03, gain: 0.12, type: 'square' }); },
-    lowtime: function () { tone({ f0: 980, dur: 0.06, gain: 0.18, type: 'square', lp: 2500 }); },
-    notify: function () { ting(0, 988, 0.16, 0.5); ting(0.1, 1319, 0.14, 0.6); },
+    promote: function () { arp([523.25, 659.25, 783.99, 1046.5], 0.065, 0, 'sine', 0.14, 0.38); },
+    start: function () { tap(0, 0.95, 0.85); ting(0.08, 523.25, 0.09, 0.35); },
+    win: function () { arp([523.25, 659.25, 783.99, 1046.5], 0.09, 0, 'sine', 0.14, 0.55); },
+    lose: function () { arp([392, 349.23, 311.13, 261.63], 0.14, 0, 'sine', 0.12, 0.45); },
+    draw: function () { ting(0, 440, 0.12, 0.45); ting(0.16, 440, 0.1, 0.55); },
+    tick: function () { tap(0, 1.35, 0.4); },
+    lowtime: function () { tap(0, 1.5, 0.6); tone({ f0: 520, f1: 420, dur: 0.06, gain: 0.09, type: 'sine' }); },
+    notify: function () { ting(0, 783.99, 0.11, 0.4); ting(0.09, 1046.5, 0.1, 0.5); },
+    /* finishers (clean acoustic wood/paper/chime — zero sirens or harsh oscillators) */
+    fSniper: function () { tap(0, 1.15, 0.85); noise({ when: 0.08, dur: 0.09, type: 'bandpass', f0: 1800, f1: 520, q: 1.1, gain: 0.18 }); ting(0.24, 587.33, 0.11, 0.55); },
+    fRadiance: function () { arp([392, 493.88, 587.33, 783.99], 0.09, 0, 'sine', 0.11, 0.72); tap(0.42, 0.8, 0.75); },
+    fSiege: function () { tap(0, 0.68, 1.0); noise({ when: 0.12, dur: 0.22, type: 'lowpass', f0: 950, f1: 280, gain: 0.2 }); ting(0.26, 392, 0.1, 0.6); },
+    fStomp: function () { tap(0, 0.72, 1.0); tap(0.14, 0.88, 0.85); ting(0.28, 440, 0.1, 0.5); },
+    fSlayer: function () { tap(0, 1.05, 0.85); arp([523.25, 659.25, 783.99], 0.09, 0.18, 'sine', 0.11, 0.5); },
+    fPhantom: function () { noise({ dur: 0.24, type: 'bandpass', f0: 1600, f1: 900, q: 1.0, gain: 0.12 }); tap(0.2, 0.9, 0.75); ting(0.32, 659.25, 0.11, 0.65); },
+    fCurtain: function () { noise({ dur: 0.2, type: 'bandpass', f0: 800, f1: 1800, q: 0.9, gain: 0.12 }); tap(0.16, 0.92, 0.8); ting(0.24, 587.33, 0.11, 0.55); },
+    shatter: function () { tap(0, 0.88, 0.85); ting(0.03, 1318.5, 0.08, 0.32); ting(0.09, 1567.98, 0.07, 0.36); },
+    matePrism: function () { tap(0, 0.78, 0.9); arp([523.25, 659.25, 783.99, 987.77, 1318.5], 0.075, 0.06, 'sine', 0.1, 0.85); },
     /* review badges */
-    brilliant: function () { arp([784, 988, 1319, 1568], 0.06, 0, 'sine', 0.2, 0.55); noise({ when: 0.1, dur: 0.7, type: 'highpass', f0: 7000, gain: 0.05 }); },
-    great: function () { ting(0, 988, 0.22, 0.5); ting(0.09, 1319, 0.2, 0.6); },
-    best: function () { ting(0, 1175, 0.2, 0.6); },
-    good: function () { tap(0, 1.1, 0.8); },
-    book: function () { noise({ dur: 0.18, type: 'bandpass', f0: 500, f1: 1600, q: 0.8, gain: 0.2 }); tap(0.12, 0.9, 0.6); },
-    inaccuracy: function () { tone({ f0: 330, f1: 290, dur: 0.18, gain: 0.2, type: 'triangle' }); },
-    mistake: function () { tone({ f0: 260, f1: 180, dur: 0.28, gain: 0.25, type: 'sawtooth', lp: 1200 }); },
-    miss: function () { tone({ f0: 300, f1: 200, dur: 0.22, gain: 0.2, type: 'triangle' }); scratch(3, 0.15, 0.05, 0.12); },
-    blunder: function () { tone({ f0: 240, f1: 80, dur: 0.5, gain: 0.32, type: 'sawtooth', lp: 900 }); tone({ when: 0.05, f0: 180, f1: 60, dur: 0.5, gain: 0.2, type: 'square', lp: 700 }); stamp(0.0, 0.6); },
+    brilliant: function () { arp([659.25, 783.99, 987.77, 1318.5], 0.06, 0, 'sine', 0.13, 0.48); },
+    great: function () { ting(0, 783.99, 0.13, 0.4); ting(0.08, 1046.5, 0.12, 0.48); },
+    best: function () { ting(0, 880, 0.12, 0.42); },
+    good: function () { tap(0, 1.08, 0.65); },
+    book: function () { noise({ dur: 0.14, type: 'bandpass', f0: 650, f1: 1400, q: 0.9, gain: 0.13 }); tap(0.09, 0.92, 0.5); },
+    inaccuracy: function () { tone({ f0: 330, f1: 294, dur: 0.14, gain: 0.1, type: 'sine' }); },
+    mistake: function () { tone({ f0: 262, f1: 208, dur: 0.2, gain: 0.12, type: 'triangle', lp: 900 }); },
+    miss: function () { tone({ f0: 294, f1: 220, dur: 0.18, gain: 0.11, type: 'sine' }); },
+    blunder: function () { tone({ f0: 220, f1: 147, dur: 0.24, gain: 0.13, type: 'triangle', lp: 700 }); tone({ when: 0.1, f0: 175, f1: 110, dur: 0.28, gain: 0.11, type: 'sine' }); },
     /* UI */
-    click: function () { tone({ f0: 1900, f1: 1100, dur: 0.02, gain: 0.14, type: 'square' }); noise({ dur: 0.02, f0: 4000, gain: 0.1 }); },
-    hover: function () { tone({ f0: 1400, dur: 0.012, gain: 0.04, type: 'square' }); },
-    page: function () { noise({ dur: 0.22, type: 'bandpass', f0: 400, f1: 1900, q: 0.8, gain: 0.2, attack: 0.04 }); },
-    pencil: function () { scratch(4, 0.18, 0, 0.12); },
-    stamp: function () { stamp(0, 1); },
-    equip: function () { stamp(0, 0.7); ting(0.06, 1319, 0.12, 0.35); },
-    coin: function () { ting(0, 1319, 0.18, 0.3); ting(0.07, 1760, 0.18, 0.4); },
-    buy: function () { LIB.coin(); setTimeout(LIB.coin, 110); setTimeout(function () { if (ensure()) stamp(0, 0.8); }, 260); },
-    error: function () { tone({ f0: 140, dur: 0.12, gain: 0.25, type: 'sawtooth', lp: 700 }); tone({ when: 0.14, f0: 120, dur: 0.16, gain: 0.25, type: 'sawtooth', lp: 700 }); },
-    success: function () { arp([659, 880, 1175], 0.08, 0, 'sine', 0.18, 0.4); },
-    welcome: function () { scratch(4, 0.2, 0, 0.14); stamp(0.22, 0.8); arp([784, 1047], 0.1, 0.3, 'sine', 0.16, 0.5); }
+    click: function () { tap(0, 1.45, 0.35); },
+    hover: function () { tap(0, 1.65, 0.14); },
+    page: function () { noise({ dur: 0.16, type: 'bandpass', f0: 500, f1: 1500, q: 0.9, gain: 0.11, attack: 0.03 }); },
+    pencil: function () { scratch(3, 0.14, 0, 0.09); },
+    stamp: function () { stamp(0, 0.72); },
+    equip: function () { tap(0, 1.1, 0.65); ting(0.05, 880, 0.09, 0.28); },
+    coin: function () { ting(0, 1046.5, 0.11, 0.22); ting(0.06, 1318.5, 0.11, 0.32); },
+    buy: function () { LIB.coin(); setTimeout(function () { if (ensure()) tap(0, 0.95, 0.7); }, 140); },
+    error: function () { tone({ f0: 200, f1: 155, dur: 0.13, gain: 0.12, type: 'triangle', lp: 650 }); },
+    success: function () { arp([523.25, 659.25, 783.99], 0.075, 0, 'sine', 0.12, 0.35); },
+    welcome: function () { tap(0, 0.9, 0.6); arp([523.25, 659.25], 0.09, 0.1, 'sine', 0.11, 0.42); }
   };
 
   var API = {

@@ -882,3 +882,123 @@ select { font: inherit; padding: 8px; border: 2px solid var(--ink); border-radiu
 .dot.ingame { background: #e08a2c; }
 .dot.offline { background: #999; }
 .refund-banner { border-color: #3f7d4e !important; background: #eaf5ec !important; }
+
+/* ---------- Atelier Frame Scrubber & Custom SFX Pack ---------- */
+.scrub-bar {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scrub-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: .78rem;
+  font-weight: 600;
+}
+.scrub-mono {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: .74rem;
+  opacity: .78;
+}
+.scrub-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.scrub-controls input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.scrub-controls button {
+  flex: none;
+  padding: 4px 10px;
+  font-size: .76rem;
+}
+
+.sfx-pack-card {
+  grid-column: 1 / -1;
+}
+.sfx-pack-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.sfx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1.5px solid rgba(42, 36, 32, .24);
+  border-radius: 11px;
+}
+.sfx-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sfx-meta b {
+  font-size: .84rem;
+  line-height: 1.2;
+}
+.sfx-pill {
+  display: inline-block;
+  align-self: flex-start;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: .68rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(42, 36, 32, .22);
+  background: var(--light);
+  opacity: .82;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sfx-pill.custom {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #fff8f6;
+  opacity: 1;
+  font-weight: 600;
+}
+.sfx-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.sfx-actions button,
+.sfx-upload-btn {
+  flex: none;
+  padding: 4px 8px;
+  font-size: .74rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sfx-upload-btn {
+  border: 1.5px solid var(--ink);
+  background: var(--light);
+  color: var(--ink);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sfx-upload-btn:hover {
+  background: #fff;
+}

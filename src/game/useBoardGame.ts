@@ -35,10 +35,55 @@ export interface ActorFxOptions {
 }
 
 const DEFAULT_OPPONENT_PAPER: Partial<Record<PaperSlot, string>> = {
-  trail: 'inkTrail',
-  land: 'outlineSquare',
-  capture: 'inkSplat',
-  mate: 'mateRip',
+  trail: 'proTrail',
+  land: 'proLand',
+  capture: 'proLift',
+  mate: 'mateCalm',
+  finisher: 'finPro',
+}
+
+const FILES = 'abcdefgh'
+function sqToRC(sq: Square) {
+  return { c: FILES.indexOf(sq[0]), r: +sq[1] - 1 }
+}
+
+/** Pure geometric ray/attack check to detect discovered checkmate without depending on chess.js version extras. */
+function squareAttacks(board: ReturnType<Chess['board']>, from: Square, to: Square, color: 'w' | 'b', piece: string): boolean {
+  const a = sqToRC(from), b = sqToRC(to)
+  const dc = b.c - a.c, dr = b.r - a.r
+  const ac = Math.abs(dc), ar = Math.abs(dr)
+  if (dc === 0 && dr === 0) return false
+  if (piece === 'n') return (ac === 1 && ar === 2) || (ac === 2 && ar === 1)
+  if (piece === 'p') return ac === 1 && dr === (color === 'w' ? 1 : -1)
+  if (piece === 'k') return ac <= 1 && ar <= 1
+  const isOrtho = dc === 0 || dr === 0
+  const isDiag = ac === ar
+  if (piece === 'r' && !isOrtho) return false
+  if (piece === 'b' && !isDiag) return false
+  if (piece === 'q' && !isOrtho && !isDiag) return false
+  const sc = Math.sign(dc), sr = Math.sign(dr)
+  let c = a.c + sc, r = a.r + sr
+  while (c !== b.c || r !== b.r) {
+    if (board[7 - r]?.[c]) return false
+    c += sc; r += sr
+  }
+  return true
+}
+
+function findDiscoveredAttacker(g: Chess, movedTo: Square, kingSq: Square, color: 'w' | 'b', movedPiece: string): { sq: Square; type: string } | null {
+  const board = g.board()
+  if (squareAttacks(board, movedTo, kingSq, color, movedPiece)) return null
+  for (const row of board) {
+    for (const cell of row) {
+      if (!cell || cell.color !== color || cell.square === movedTo) continue
+      if (cell.type === 'q' || cell.type === 'r' || cell.type === 'b') {
+        if (squareAttacks(board, cell.square, kingSq, color, cell.type)) {
+          return { sq: cell.square, type: cell.type }
+        }
+      }
+    }
+  }
+  return null
 }
 
 /** Shared chess state + move/capture/tactic flourish detection used by every board page. */
@@ -105,6 +150,10 @@ export function useBoardGame(startFen?: string) {
 
         const capturedCode = mv.captured ? ((mv.color === 'w' ? 'b' : 'w') + mv.captured) as PieceCode : undefined
         const kingCode = g.isCheckmate() ? getKingCode(mv.color === 'w' ? 'b' : 'w') : undefined
+        const moverCode = (mv.color + (mv.promotion || mv.piece)) as PieceCode
+        const disc = (g.isCheckmate() && kSq)
+          ? findDiscoveredAttacker(g, mv.to, kSq, mv.color, mv.promotion || mv.piece)
+          : null
 
         if (!fxMinimal) {
           setPaperMoveEvent({
@@ -120,7 +169,15 @@ export function useBoardGame(startFen?: string) {
             winner: g.isCheckmate() ? mv.color : undefined,
             castle,
             promotion: !!mv.promotion,
+            promotedTo: mv.promotion,
+            enPassant: mv.isEnPassant(),
+            passed: mv.isEnPassant() ? ((mv.to[0] + mv.from[1]) as Square) : undefined,
+            discovered: !!disc,
+            attacker: disc?.sq,
+            attackerType: disc?.type,
             sprite: capturedCode ? getPieceSprite(capturedCode) : (kingCode ? getPieceSprite(kingCode) : undefined),
+            kingSprite: kingCode ? getPieceSprite(kingCode) : undefined,
+            pieceSprite: getPieceSprite(moverCode),
             prismatic: actorOpts?.prismatic,
             loadoutOverride,
             key: k,

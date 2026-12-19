@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Square } from 'chess.js'
 import { spendCoins } from '../store/shop'
 
-export type PaperSlot = 'trail' | 'land' | 'capture' | 'mate'
+export type PaperSlot = 'trail' | 'land' | 'capture' | 'mate' | 'finisher'
 export type PaperRarity = 'common' | 'rare' | 'epic' | 'legendary'
 export type VfxEngineChoice = 'studio' | 'paper'
 
@@ -51,7 +51,15 @@ export interface PaperMovePayload {
   winner?: 'w' | 'b'
   castle?: { rook: { from: Square; to: Square } }
   promotion?: boolean
+  promotedTo?: string
+  enPassant?: boolean
+  passed?: Square
+  discovered?: boolean
+  attacker?: Square
+  attackerType?: string
   sprite?: HTMLCanvasElement
+  kingSprite?: HTMLCanvasElement
+  pieceSprite?: HTMLCanvasElement
   prismatic?: boolean
   loadoutOverride?: Partial<Record<PaperSlot, string>>
   key: number
@@ -59,6 +67,8 @@ export interface PaperMovePayload {
 
 export interface PaperFxInstance {
   play: (id: string, op?: Record<string, unknown>) => unknown
+  still: (id: string, op?: Record<string, unknown>, t?: number) => void
+  setPrism: (on: boolean) => void
   burst: (id: string, op?: Record<string, unknown>) => unknown
   move: (info: Omit<PaperMovePayload, 'key'>) => void
   gameOver: (tone: 'win' | 'lose' | 'draw', op?: Record<string, unknown>) => void
@@ -68,6 +78,14 @@ export interface PaperFxInstance {
   relayout: () => void
 }
 
+export interface PaperFinisherInfo {
+  piece: string
+  th: string
+  en?: string
+  power: string
+  powerEn?: string
+}
+
 export interface PaperFXGlobal {
   attach: (el: HTMLElement, opts?: { flipped?: boolean; sound?: boolean; speed?: number; color?: string }) => PaperFxInstance
   list: (cat?: string) => PaperFxMeta[]
@@ -75,6 +93,9 @@ export interface PaperFXGlobal {
   loadout: Record<PaperSlot, string>
   equip: (slot: PaperSlot, id: string) => void
   setLang: (l: string) => void
+  setTheme?: (n: string) => void
+  finishers?: Record<string, PaperFinisherInfo>
+  finisherByPiece?: Record<string, string>
   allow: ((id: string) => boolean) | null
   registry: Record<string, PaperFxMeta & { sfx?: string }>
 }
@@ -86,7 +107,10 @@ declare global {
 }
 
 const OWNED_KEY = 'sketch.paperOwned'
-const STARTER_PAPER = ['inkLine', 'inkTrail', 'inkRing', 'outlineSquare', 'paperTear', 'mateRip']
+const STARTER_PAPER = [
+  'inkLine', 'inkTrail', 'inkRing', 'outlineSquare', 'paperTear', 'mateRip',
+  'proTrail', 'proLand', 'proLift', 'proFold', 'proSlip', 'proInk', 'finPro', 'mateCalm',
+]
 
 const subs = new Set<() => void>()
 const notify = () => subs.forEach((f) => f())
@@ -107,7 +131,7 @@ export function getPaperOwned(): string[] {
 }
 
 export function isPaperOwned(id: string): boolean {
-  if (id === 'random' || id === 'none') return true
+  if (id === 'random' || id === 'none' || id === 'auto' || id === 'off') return true
   return getPaperOwned().includes(id)
 }
 
@@ -123,10 +147,10 @@ export function equipPaperFx(slot: PaperSlot, id: string) {
   if (!fx) return
   if (!isPaperOwned(id)) return
   fx.equip(slot, id)
-  if (id !== 'none') {
+  if (id !== 'none' && id !== 'off') {
     if (slot === 'trail' || slot === 'land') setVfxSource('move', 'paper')
     else if (slot === 'capture') setVfxSource('capture', 'paper')
-    else if (slot === 'mate') setVfxSource('mate', 'paper')
+    else if (slot === 'mate' || slot === 'finisher') setVfxSource('mate', 'paper')
   }
   notify()
 }
@@ -142,7 +166,7 @@ export function buyPaperFx(id: string, price: number): boolean {
   } catch { /* ignore */ }
   const fx = getPaperFX()
   const meta = fx?.get(id)
-  if (fx && meta && (meta.cat === 'trail' || meta.cat === 'land' || meta.cat === 'capture' || meta.cat === 'mate')) {
+  if (fx && meta && (meta.cat === 'trail' || meta.cat === 'land' || meta.cat === 'capture' || meta.cat === 'mate' || meta.cat === 'finisher')) {
     fx.equip(meta.cat as PaperSlot, id)
   }
   syncPaperAllow()
@@ -152,8 +176,8 @@ export function buyPaperFx(id: string, price: number): boolean {
 
 export function getPaperLoadout(): Record<PaperSlot, string> {
   const fx = getPaperFX()
-  if (fx) return { ...fx.loadout }
-  return { trail: 'inkTrail', land: 'outlineSquare', capture: 'paperTear', mate: 'mateRip' }
+  if (fx) return { ...fx.loadout, finisher: fx.loadout.finisher || 'auto' }
+  return { trail: 'proTrail', land: 'proLand', capture: 'proLift', mate: 'mateCalm', finisher: 'auto' }
 }
 
 export function usePaperShop() {

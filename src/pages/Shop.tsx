@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Board } from '../components/Board'
 import { getPieceSprite } from '../chess/pieceSprites'
+import type { PieceCode } from '../chess/pieces'
 import { useBoardGame } from '../game/useBoardGame'
 import { getPaperFX, setVfxSource, usePaperShop, type PaperFxInstance, type PaperFxMeta, type PaperSlot } from '../effects/paperBridge'
 import type { StudioVfxInstance } from '../effects/studioVfx'
@@ -13,7 +14,7 @@ import {
   type ShopItem,
 } from '../store/shop'
 import { showToast } from '../components/Toast'
-import { playBuy, playByName, playEquip, playError } from '../game/sound'
+import { playBuy, playByName, playEquip, playError, playFinisherSfx } from '../game/sound'
 import { useLang } from '../i18n'
 import { CheckIcon, CoinIcon, ItemIcon, PlayIcon, SparkIcon } from '../components/Icons'
 
@@ -21,10 +22,47 @@ const MATE_FEN = '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1'
 const CAP_FEN = '4k3/8/8/3q4/8/8/3R4/4K3 w - - 0 1'
 const MOVE_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
-type Tab = 'paper_capture' | 'paper_trail' | 'paper_land' | 'paper_mate' | 'finisher' | 'capture' | 'move' | 'meme'
+interface FinisherScenario {
+  fen: string
+  from: string
+  to: string
+  piece: string
+  king: string
+  winner: 'w' | 'b'
+  kingCode: PieceCode
+  pieceCode: PieceCode
+  enPassant?: boolean
+  passed?: string
+  passedCode?: PieceCode
+  discovered?: boolean
+  attacker?: string
+  attackerType?: string
+  kind?: string
+}
+
+const FINISHER_SCENARIOS: Record<string, FinisherScenario> = {
+  finQueen: { fen: '4k3/8/8/8/8/8/8/3QK3 w - - 0 1', from: 'd1', to: 'h5', piece: 'q', king: 'e8', winner: 'w', kingCode: 'bk', pieceCode: 'wq', kind: 'q' },
+  finBishop: { fen: '4k3/8/8/8/8/1B6/8/4K3 w - - 0 1', from: 'b3', to: 'a4', piece: 'b', king: 'e8', winner: 'w', kingCode: 'bk', pieceCode: 'wb', kind: 'b' },
+  finRook: { fen: '4k3/8/8/8/8/8/8/R3K3 w - - 0 1', from: 'a1', to: 'e1', piece: 'r', king: 'e8', winner: 'w', kingCode: 'bk', pieceCode: 'wr', kind: 'r' },
+  finKnight: { fen: '6k1/8/8/3N4/8/8/8/4K3 w - - 0 1', from: 'd5', to: 'f6', piece: 'n', king: 'g8', winner: 'w', kingCode: 'bk', pieceCode: 'wn', kind: 'n' },
+  finPawn: { fen: '5k2/8/8/3P4/8/8/8/4K3 w - - 0 1', from: 'd5', to: 'e6', piece: 'p', king: 'f8', winner: 'w', kingCode: 'bk', pieceCode: 'wp', kind: 'p' },
+  finEnPassant: { fen: '8/4k3/8/3pP3/8/8/8/4K3 w - d6 0 1', from: 'e5', to: 'd6', piece: 'p', king: 'e7', winner: 'w', kingCode: 'bk', pieceCode: 'wp', enPassant: true, passed: 'd5', passedCode: 'bp', kind: 'ep' },
+  finDiscovered: { fen: '4k3/8/8/8/4N3/8/8/4R1K1 w - - 0 1', from: 'e4', to: 'g5', piece: 'n', king: 'e8', winner: 'w', kingCode: 'bk', pieceCode: 'wn', discovered: true, attacker: 'e1', attackerType: 'r', kind: 'disc' },
+  finPro: { fen: MATE_FEN, from: 'a1', to: 'a8', piece: 'r', king: 'g8', winner: 'w', kingCode: 'bk', pieceCode: 'wr', kind: 'r' },
+}
+
+type Tab = 'paper_finisher' | 'paper_capture' | 'paper_trail' | 'paper_land' | 'paper_mate' | 'finisher' | 'capture' | 'move' | 'meme'
 
 const ITEM_RARITY = (price: number): 'common' | 'rare' | 'epic' | 'legendary' =>
   price === 0 ? 'common' : price < 70 ? 'rare' : price < 120 ? 'epic' : 'legendary'
+
+interface ActiveScrub {
+  id: string
+  label: string
+  dur: number
+  fen: string
+  opts: Record<string, unknown>
+}
 
 export default function Shop() {
   const { coins, owned, finisher, captureFx, moveFx, buyItem, equipFinisher, equipCaptureFx, equipMoveFx } = useShop()
@@ -36,45 +74,111 @@ export default function Shop() {
   const paperRef = useRef<PaperFxInstance | null>(null)
   const studioRef = useRef<StudioVfxInstance | null>(null)
 
-  const [tab, setTab] = useState<Tab>('paper_capture')
+  const [tab, setTab] = useState<Tab>('paper_finisher')
   const [pFin, setPFin] = useState<FinisherId>(finisher)
   const [pCap, setPCap] = useState<CaptureFxId>(captureFx)
   const [pMove, setPMove] = useState<MoveFxId>(moveFx)
-  const [previewLabel, setPreviewLabel] = useState<string>('Paper Tear')
+  const [previewLabel, setPreviewLabel] = useState<string>(isTh ? 'ตราประทับราชินี' : 'Imperial Calligraphy Seal')
   const [previewPrismatic, setPreviewPrismatic] = useState(false)
+  const [scrubT, setScrubT] = useState(0.45)
+  const [activeScrub, setActiveScrub] = useState<ActiveScrub>(() => {
+    const sc = FINISHER_SCENARIOS.finQueen
+    return {
+      id: 'finQueen',
+      label: isTh ? 'ตราประทับราชินี' : 'Imperial Calligraphy Seal',
+      dur: 1750,
+      fen: sc.fen,
+      opts: {
+        from: sc.from, to: sc.to, king: sc.king, winner: sc.winner, kind: sc.kind,
+        kingSprite: getPieceSprite(sc.kingCode), pieceSprite: getPieceSprite(sc.pieceCode),
+      },
+    }
+  })
 
   const isPaperTab = tab.startsWith('paper_')
-  const paperSlot = (isPaperTab ? tab.replace('paper_', '') : 'capture') as PaperSlot
+  const paperSlot = (isPaperTab ? tab.replace('paper_', '') : 'finisher') as PaperSlot
+
+  const buildPaperOpts = (item: PaperFxMeta): { fen: string; opts: Record<string, unknown>; sfx: string } => {
+    if (item.cat === 'finisher') {
+      const sc = FINISHER_SCENARIOS[item.id] ?? FINISHER_SCENARIOS.finQueen
+      return {
+        fen: sc.fen,
+        opts: {
+          from: sc.from,
+          to: sc.to,
+          king: sc.king,
+          winner: sc.winner,
+          kind: sc.kind,
+          passed: sc.passed,
+          attacker: sc.attacker,
+          attackerType: sc.attackerType,
+          kingSprite: getPieceSprite(sc.kingCode),
+          pieceSprite: getPieceSprite(sc.pieceCode),
+          passedSprite: sc.passedCode ? getPieceSprite(sc.passedCode) : undefined,
+        },
+        sfx: getPaperFX()?.get(item.id)?.sfx || 'fRadiance',
+      }
+    }
+    if (item.cat === 'mate') {
+      return {
+        fen: MATE_FEN,
+        opts: { to: 'a8', king: 'g8', winner: 'w', sprite: getPieceSprite('bk'), kingSprite: getPieceSprite('bk') },
+        sfx: getPaperFX()?.get(item.id)?.sfx || 'checkmate',
+      }
+    }
+    if (item.cat === 'capture') {
+      return {
+        fen: CAP_FEN,
+        opts: { from: 'd2', to: 'd5', captured: 'q', capturedColor: 'b', sprite: getPieceSprite('bq') },
+        sfx: getPaperFX()?.get(item.id)?.sfx || 'capture',
+      }
+    }
+    return {
+      fen: MOVE_FEN,
+      opts: { from: 'g1', to: 'f3' },
+      sfx: 'move',
+    }
+  }
 
   const previewPaperFx = (item: PaperFxMeta) => {
     setPreviewPrismatic(false)
-    setPreviewLabel(item.label)
+    const fInfo = getPaperFX()?.finishers?.[item.id]
+    const label = fInfo ? (isTh ? fInfo.th : (fInfo.en || item.label)) : item.label
+    setPreviewLabel(label)
     studioRef.current?.clear()
-    if (item.cat === 'mate') {
-      G.load(MATE_FEN)
-      setTimeout(() => {
-        paperRef.current?.play(item.id, { to: 'a8', king: 'g8', winner: 'w', sprite: getPieceSprite('bk') })
-        playByName(getPaperFX()?.get(item.id)?.sfx || 'checkmate')
-      }, 120)
-    } else if (item.cat === 'capture') {
-      G.load(CAP_FEN)
-      setTimeout(() => {
-        paperRef.current?.play(item.id, { from: 'd2', to: 'd5', captured: 'q', capturedColor: 'b', sprite: getPieceSprite('bq') })
-        playByName(getPaperFX()?.get(item.id)?.sfx || 'capture')
-      }, 120)
-    } else {
-      G.load(MOVE_FEN)
-      setTimeout(() => {
-        paperRef.current?.play(item.id, { from: 'g1', to: 'f3' })
-        playByName('move')
-      }, 120)
-    }
+    paperRef.current?.clear()
+    const built = buildPaperOpts(item)
+    setActiveScrub({ id: item.id, label, dur: item.dur, fen: built.fen, opts: built.opts })
+    G.load(built.fen)
+    setTimeout(() => {
+      paperRef.current?.play(item.id, built.opts)
+      if (item.cat === 'finisher') playFinisherSfx()
+      else playByName(built.sfx)
+    }, 100)
+  }
+
+  const handleScrub = (val: number) => {
+    setScrubT(val)
+    studioRef.current?.clear()
+    if (G.fen !== activeScrub.fen) G.load(activeScrub.fen)
+    paperRef.current?.still(activeScrub.id, { seed: 11, ...activeScrub.opts }, val)
+  }
+
+  const handleReplayScrub = () => {
+    studioRef.current?.clear()
+    paperRef.current?.clear()
+    G.load(activeScrub.fen)
+    setTimeout(() => {
+      paperRef.current?.play(activeScrub.id, { seed: 11, ...activeScrub.opts })
+      playFinisherSfx()
+    }, 90)
   }
 
   const previewSvgFx = (item: ShopItem) => {
     setPreviewPrismatic(false)
     setPreviewLabel(item.name[lk])
     studioRef.current?.clear()
+    paperRef.current?.clear()
     if (item.finisher) {
       const fin = item.finisher
       setPFin(fin)
@@ -106,6 +210,7 @@ export default function Shop() {
     setPreviewPrismatic(true)
     setPreviewLabel(isTh ? 'Prismatic Kuz (ลับเฉพาะ)' : 'Prismatic Showcase (Kuz Secret)')
     studioRef.current?.clear()
+    paperRef.current?.clear()
     G.load(MATE_FEN)
     setTimeout(() => {
       studioRef.current?.playFinisherFx({ finisher: 'paper_rip', src: 'a1', targetKing: 'g8', winner: 'w', kingCode: 'bk', prismatic: true })
@@ -161,6 +266,7 @@ export default function Shop() {
 
   const paperItems = isPaperTab ? paper.list(paperSlot) : []
   const svgItems = isPaperTab ? [] : SHOP_ITEMS.filter((x) => x.category === tab)
+  const finInfoMap = getPaperFX()?.finishers ?? {}
 
   const studioTabs: [Tab, string][] = [
     ['finisher', isTh ? 'Studio เช็คเมท (10)' : 'Studio Finishers (10)'],
@@ -169,6 +275,7 @@ export default function Shop() {
     ['meme', isTh ? 'มีม' : 'Memes'],
   ]
   const paperTabs: [Tab, string][] = [
+    ['paper_finisher', isTh ? `PaperFX ท่าปิดเกม (${paper.list('finisher').length})` : `PaperFX Finishers (${paper.list('finisher').length})`],
     ['paper_capture', isTh ? `PaperFX กินหมาก (${paper.list('capture').length})` : `PaperFX Capture (${paper.list('capture').length})`],
     ['paper_trail', isTh ? `PaperFX เส้นลาก (${paper.list('trail').length})` : `PaperFX Trails (${paper.list('trail').length})`],
     ['paper_land', isTh ? `PaperFX ลงช่อง (${paper.list('land').length})` : `PaperFX Landing (${paper.list('land').length})`],
@@ -193,7 +300,7 @@ export default function Shop() {
           ))}
         </div>
         <div className="shop-tab-row">
-          <span className="shop-tab-lbl">{isTh ? 'PaperFX:' : 'PaperFX Classic:'}</span>
+          <span className="shop-tab-lbl">{isTh ? 'PaperFX v2:' : 'PaperFX v2:'}</span>
           {paperTabs.map(([k, lbl]) => (
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{lbl}</button>
           ))}
@@ -203,22 +310,41 @@ export default function Shop() {
       {isPaperTab && (
         <div className="preview-bar" style={{ marginBottom: 14 }}>
           <div>
-            <b><SparkIcon size={15} /> PaperFX {paperSlot.toUpperCase()}</b> — {isTh ? 'โหมดพิเศษสำหรับสล็อตนี้:' : 'Loadout Mode:'}{' '}
+            <b><SparkIcon size={15} /> PaperFX {paperSlot.toUpperCase()}</b> — {isTh ? 'โหมดสำหรับสล็อตนี้:' : 'Loadout Mode:'}{' '}
             <span className="tag rare">{paper.loadout[paperSlot]}</span>
           </div>
           <div className="row" style={{ flex: 'none' }}>
-            <button
-              className={paper.loadout[paperSlot] === 'random' ? 'on' : ''}
-              onClick={() => handleEquipPaper(paperSlot, 'random', isTh ? 'สุ่มจากที่มี (Random)' : 'Random Owned')}
-            >
-              {isTh ? 'สุ่มจากที่มี (Random)' : 'Random Owned'}
-            </button>
-            <button
-              className={paper.loadout[paperSlot] === 'none' ? 'on' : ''}
-              onClick={() => handleEquipPaper(paperSlot, 'none', isTh ? 'ปิด (None)' : 'None')}
-            >
-              {isTh ? 'ปิด (None)' : 'None'}
-            </button>
+            {paperSlot === 'finisher' ? (
+              <>
+                <button
+                  className={paper.loadout.finisher === 'auto' ? 'on' : ''}
+                  onClick={() => handleEquipPaper('finisher', 'auto', isTh ? 'อัตโนมัติตามหมาก (Auto)' : 'Auto by Piece')}
+                >
+                  {isTh ? 'อัตโนมัติตามหมาก (Auto)' : 'Auto by Piece'}
+                </button>
+                <button
+                  className={paper.loadout.finisher === 'off' ? 'on' : ''}
+                  onClick={() => handleEquipPaper('finisher', 'off', isTh ? 'ปิด (Off)' : 'Off')}
+                >
+                  {isTh ? 'ปิด (Off)' : 'Off'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className={paper.loadout[paperSlot] === 'random' ? 'on' : ''}
+                  onClick={() => handleEquipPaper(paperSlot, 'random', isTh ? 'สุ่มจากที่มี (Random)' : 'Random Owned')}
+                >
+                  {isTh ? 'สุ่มจากที่มี (Random)' : 'Random Owned'}
+                </button>
+                <button
+                  className={paper.loadout[paperSlot] === 'none' ? 'on' : ''}
+                  onClick={() => handleEquipPaper(paperSlot, 'none', isTh ? 'ปิด (None)' : 'None')}
+                >
+                  {isTh ? 'ปิด (None)' : 'None'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -229,20 +355,25 @@ export default function Shop() {
             ? paperItems.map((item) => {
                 const isOwned = paper.owned.includes(item.id)
                 const equipped = paper.loadout[paperSlot] === item.id
+                const fInfo = finInfoMap[item.id]
                 return (
                   <div key={item.id} className={`shop-card ${equipped ? 'equipped' : ''}`}>
                     {equipped && <span className="card-stamp">EQUIPPED</span>}
                     <div className="shop-top" style={{ justifyContent: 'space-between' }}>
                       <div>
-                        <b>{item.label}</b>
-                        <div className="shop-cat">{item.id} · {(item.dur / 1000).toFixed(1)}s</div>
+                        <b>{fInfo ? (isTh ? fInfo.th : (fInfo.en || item.label)) : item.label}</b>
+                        <div className="shop-cat">
+                          {fInfo ? `${fInfo.piece} · ` : ''}{item.id} · {(item.dur / 1000).toFixed(2)}s
+                        </div>
                       </div>
                       <span className={`tag ${item.rarity}`}>{item.rarity}</span>
                     </div>
                     <p>
-                      {item.price === 0
-                        ? (isTh ? 'เอฟเฟกต์วาดมือพื้นฐาน ใช้งานได้ทันที' : 'Starter hand-drawn PaperFX animation.')
-                        : (isTh ? `เอฟเฟกต์ Canvas ระดับ ${item.rarity.toUpperCase()} วาดทับกระดานแบบเรียลไทม์` : `Real-time ${item.rarity} hand-inked canvas animation.`)}
+                      {fInfo
+                        ? (isTh ? fInfo.power : (fInfo.powerEn || fInfo.power))
+                        : item.price === 0
+                          ? (isTh ? 'เอฟเฟกต์วาดมือเรียบหรู สบายตา เล่นเร็ว' : 'Clean hand-inked Atelier effect, fast-play friendly.')
+                          : (isTh ? `เอฟเฟกต์ Canvas ระดับ ${item.rarity.toUpperCase()} วาดทับกระดานแบบเรียลไทม์` : `Real-time ${item.rarity} hand-inked canvas animation.`)}
                     </p>
                     <div className="row">
                       <button onClick={() => previewPaperFx(item)}>
@@ -303,7 +434,7 @@ export default function Shop() {
 
         <div className="shop-preview">
           <div className="tape" />
-          <div className="status" style={{ fontSize: '1.4rem', marginBottom: 6 }}>
+          <div className="status" style={{ fontSize: '1.35rem', marginBottom: 6 }}>
             {t('shop_preview')}: {previewLabel}
           </div>
           <Board
@@ -328,13 +459,32 @@ export default function Shop() {
             moveFx={pMove}
             interactive={false}
           />
+          <div className="scrub-bar">
+            <div className="scrub-head">
+              <span>{isTh ? 'เลื่อนดูทีละเฟรม (Scrubber)' : 'Frame Scrubber'} — {activeScrub.id}</span>
+              <span className="scrub-mono">t = {scrubT.toFixed(2)} ({Math.round(scrubT * activeScrub.dur)} / {activeScrub.dur} ms)</span>
+            </div>
+            <div className="scrub-controls">
+              <input
+                type="range"
+                aria-label="Frame Scrubber"
+                min={0}
+                max={1000}
+                value={Math.round(scrubT * 1000)}
+                onChange={(e) => handleScrub(+e.target.value / 1000)}
+              />
+              <button type="button" onClick={handleReplayScrub}>
+                <PlayIcon size={12} /> {isTh ? 'เล่น' : 'Replay'}
+              </button>
+            </div>
+          </div>
           <div className="row" style={{ marginTop: 10 }}>
             <button type="button" className="prismatic-btn" onClick={previewPrismaticShowcase}>
               <SparkIcon size={14} /> {isTh ? 'พรีวิว Prismatic Kuz' : 'Prismatic Showcase (Kuz Secret)'}
             </button>
           </div>
           <p className="hint" style={{ marginTop: 8 }}>
-            {isTh ? 'กด "ดูตัวอย่าง" ที่การ์ดใดก็ได้เพื่อทดสอบเอฟเฟกต์ Canvas + เสียงจริงบนกระดาน (โหมดที่เลือกจะสลับอัตโนมัติ)' : 'Click Preview on any card to watch its live 60fps Canvas effect + audio. Equipping switches active engine cleanly.'}
+            {isTh ? 'กด "ดูตัวอย่าง" ที่การ์ดใดก็ได้ หรือเลื่อนแถบ Frame Scrubber เพื่อตรวจดูจังหวะอนิเมชันทีละเฟรม' : 'Click Preview on any card or drag the Frame Scrubber to inspect every animation frame.'}
           </p>
         </div>
       </div>
