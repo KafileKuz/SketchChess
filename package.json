@@ -7,7 +7,13 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/rules.test.mjs",
+    "test:socket": "node tests/socket.mjs",
+    "serve": "wrangler dev --config wrangler.local.jsonc --local --ip 127.0.0.1 --port 8797",
+    "check:release": "node check-release.mjs",
+    "predeploy": "npm run build && npm run check:release",
+    "deploy": "wrangler deploy --keep-vars"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
@@ -22,6 +28,8 @@
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.3"
+    "vite": "^8.4.3",
+    "wrangler": "4.177.0",
+    "ws": "8.23.1"
   }
 }

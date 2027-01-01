@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { InkDefs } from './chess/pieces'
 import { useRoute, go, type Route } from './router'
 import Home from './pages/Home'
@@ -11,38 +12,39 @@ import Shop from './pages/Shop'
 import Leaderboard from './pages/Leaderboard'
 import AuthPage from './pages/AuthPage'
 import Profile from './pages/Profile'
-import Premium from './pages/Premium'
 import Settings from './pages/Settings'
 import { ToastHost } from './components/Toast'
 import { FirstTimeGuide } from './components/FirstTimeGuide'
 import { useShop } from './store/shop'
 import { useAuth } from './store/auth'
 import { useElo } from './store/elo'
+import { useSaveStatus, backupSave } from './store/player'
 import { resolveDisplayIdentity, TITLE_META, useBadges } from './store/badges'
 import { useFounder } from './store/founder'
 import { useSocial } from './store/social'
-import { useLiveChess } from './store/live'
 import { LANGS, useLang, type Key, type Lang } from './i18n'
 import { playClick } from './game/sound'
 import {
   BoltIcon,
   BookIcon,
   BotIcon,
+  ChartIcon,
   CoinIcon,
-  CrownIcon,
   GhostIcon,
   GlobeIcon,
-  PenIcon,
-  PlayIcon,
+  HomeIcon,
+  RadioIcon,
   ShopIcon,
-  SparkIcon,
+  SlidersIcon,
   TargetIcon,
   TrophyIcon,
   UserIcon,
+  UsersIcon,
 } from './components/Icons'
 import studioCrest from './assets/art/studio-crest.jpg'
 import './store/theme'
 import './App.css'
+import './craftical-ui.css'
 
 const NAV_GROUPS: { labelEn: string; labelTh: string; items: [Route, Key][] }[] = [
   {
@@ -51,6 +53,7 @@ const NAV_GROUPS: { labelEn: string; labelTh: string; items: [Route, Key][] }[] 
     items: [
       ['home', 'nav_home'],
       ['bot', 'nav_bot'],
+      ['local', 'nav_local'],
       ['online', 'nav_online'],
       ['live', 'nav_live'],
     ],
@@ -59,17 +62,17 @@ const NAV_GROUPS: { labelEn: string; labelTh: string; items: [Route, Key][] }[] 
     labelEn: 'Study',
     labelTh: 'ฝึกฝน & อันดับ',
     items: [
+      ['analysis', 'nav_analysis'],
       ['puzzle', 'nav_puzzle'],
       ['learn', 'nav_learn'],
       ['leaderboard', 'nav_leaderboard'],
     ],
   },
   {
-    labelEn: 'Atelier',
-    labelTh: 'คลังสตูดิโอ',
+    labelEn: 'Studio',
+    labelTh: 'สตูดิโอ',
     items: [
       ['shop', 'nav_shop'],
-      ['premium', 'nav_premium'],
       ['settings', 'nav_settings'],
     ],
   },
@@ -77,143 +80,190 @@ const NAV_GROUPS: { labelEn: string; labelTh: string; items: [Route, Key][] }[] 
 
 function NavIcon({ route }: { route: Route }) {
   switch (route) {
-    case 'home': return <PenIcon size={15} />
-    case 'bot': return <BotIcon size={15} />
-    case 'online': return <GlobeIcon size={15} />
-    case 'live': return <span className="live-dot" />
-    case 'puzzle': return <TargetIcon size={15} />
-    case 'learn': return <BookIcon size={15} />
-    case 'leaderboard': return <TrophyIcon size={15} />
-    case 'shop': return <ShopIcon size={15} />
-    case 'premium': return <CrownIcon size={15} />
-    case 'settings': return <SparkIcon size={15} />
-    default: return <PlayIcon size={15} />
+    case 'home': return <HomeIcon size={16} />
+    case 'bot': return <BotIcon size={16} />
+    case 'local': return <UsersIcon size={16} />
+    case 'online': return <GlobeIcon size={16} />
+    case 'live': return <RadioIcon size={16} />
+    case 'analysis': return <ChartIcon size={16} />
+    case 'puzzle': return <TargetIcon size={16} />
+    case 'learn': return <BookIcon size={16} />
+    case 'leaderboard': return <TrophyIcon size={16} />
+    case 'shop': return <ShopIcon size={16} />
+    case 'settings': return <SlidersIcon size={16} />
+    default: return <HomeIcon size={16} />
   }
 }
 
 export default function App() {
   const [route, q] = useRoute()
+  const [menuOpen, setMenuOpen] = useState(false)
   const { coins } = useShop()
   const { user } = useAuth()
   const elo = useElo()
   const badges = useBadges()
   const founder = useFounder(user)
   const social = useSocial()
-  const live = useLiveChess()
+  const sync = useSaveStatus()
   const { lang, setLang, t } = useLang()
   const isTh = lang === 'th'
 
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [route])
+
   const activePersona = founder.kuzActive ? 'kuz' : badges.personaMode
-  const id = resolveDisplayIdentity(user ? user.name : t('signin_guest'), elo.rating, elo.formatted, activePersona)
+  const displayId = resolveDisplayIdentity(
+    user ? user.name : (isTh ? 'เข้าสู่ระบบ' : 'Sign In'),
+    elo.rating,
+    elo.formatted,
+    activePersona,
+  )
+  const avatar = user && !user.isGuest ? user.avatar : social.profile.avatarDataUrl
 
   const navTo = (r: Route) => {
     playClick()
+    setMenuOpen(false)
     go(r)
   }
 
-  return (
-    <div className="atelier-shell">
-      <InkDefs />
-      <aside className="sidebar-rail">
-        <a className="brand-head" onClick={() => navTo('home')}>
-          <img src={studioCrest} alt="SketchChess emblem" className="brand-crest" />
-          <div className="brand-copy">
-            <span className="brand-title">Sketch<span>Chess</span></span>
-            <span className="brand-sub">Craftical Studio</span>
-          </div>
-        </a>
+  if (route === 'login' || route === 'signup') {
+    return (
+      <>
+        <InkDefs />
+        <AuthPage key={route} mode={route} />
+        <ToastHost />
+      </>
+    )
+  }
 
-        <nav className="rail-nav" aria-label="Primary Navigation">
+  return (
+    <div className="atelier-shell" data-route={route}>
+      <InkDefs />
+      <aside className={`sidebar-rail ${menuOpen ? 'open' : ''}`}>
+        <div className="rail-topbar">
+          <a href="#/home" className="brand-head" onClick={(e) => { e.preventDefault(); navTo('home') }}>
+            <img src={studioCrest} alt="SketchChess crest" className="brand-crest" />
+            <div className="brand-copy">
+              <span className="brand-title">Sketch<span>Chess</span></span>
+              <span className="brand-sub">Craftical Studio</span>
+            </div>
+          </a>
+
+          <button
+            type="button"
+            className="rail-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="rail-nav"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+              <path d={menuOpen ? 'M2 1L16 15M16 1L2 15' : 'M1 2.5H17M1 8H17M1 13.5H17'} />
+            </svg>
+            <span>{isTh ? 'เมนู' : 'Menu'}</span>
+          </button>
+        </div>
+
+        <nav id="rail-nav" className="rail-nav" aria-label="Primary Navigation">
           {NAV_GROUPS.map((grp) => (
             <div key={grp.labelEn} className="rail-group">
               <div className="rail-group-lbl">{isTh ? grp.labelTh : grp.labelEn}</div>
               <div className="rail-group-list">
-                {grp.items.map(([r, key]) => (
-                  <a key={r} className={`rail-link ${route === r ? 'on' : ''}`} onClick={() => navTo(r)}>
-                    <span className="rail-ico"><NavIcon route={r} /></span>
-                    <span>{t(key)}</span>
-                  </a>
-                ))}
+                {grp.items.map(([r, key]) => {
+                  const isOn = route === r || (r === 'shop' && route === 'premium')
+                  return (
+                    <a
+                      key={r}
+                      href={`#/${r}`}
+                      aria-current={isOn ? 'page' : undefined}
+                      className={`rail-link ${isOn ? 'on' : ''}`}
+                      onClick={(e) => { e.preventDefault(); navTo(r) }}
+                    >
+                      <span className="rail-ico"><NavIcon route={r} /></span>
+                      <span className="rail-label">{t(key)}</span>
+                      {r === 'live' && <span className="live-dot rail-live-dot" aria-hidden="true" />}
+                    </a>
+                  )
+                })}
               </div>
             </div>
           ))}
         </nav>
 
         <div className="player-dock">
-          <a className="dock-user" onClick={() => navTo(user ? 'profile' : 'login')} title={t('auth_profile')}>
-            {social.profile.avatarDataUrl ? (
-              <img src={social.profile.avatarDataUrl} alt="" className="nav-avatar" />
-            ) : user?.isGuest ? (
-              <GhostIcon size={15} />
-            ) : (
-              <UserIcon size={15} />
-            )}
-            <span className="dock-name">{id.name}</span>
+          <a
+            href={user ? '#/profile' : '#/login'}
+            className="dock-user"
+            onClick={(e) => { e.preventDefault(); navTo(user ? 'profile' : 'login') }}
+            title={user ? t('auth_profile') : t('auth_login')}
+          >
+            <span className="dock-avatar-wrap">
+              {avatar ? (
+                <img src={avatar} alt="" className="nav-avatar" />
+              ) : user?.isGuest ? (
+                <GhostIcon size={15} />
+              ) : (
+                <UserIcon size={15} />
+              )}
+            </span>
+            <span className="dock-meta">
+              <span className="dock-name">{displayId.name}</span>
+              <span className="dock-sub">
+                {user?.isGuest ? (isTh ? 'ผู้เยี่ยมชม' : 'Guest') : user ? 'CraftID' : (isTh ? 'ซิงก์ข้ามอุปกรณ์' : 'Sync with CraftID')}
+              </span>
+            </span>
             {founder.kuzActive && (
-              <span className="title-badge" style={{ ...TITLE_META.DEV, padding: '0 4px', fontSize: '.62rem' }}>DEV</span>
+              <span className="title-badge" style={{ ...TITLE_META.DEV, padding: '1px 5px', fontSize: '.62rem' }}>DEV</span>
             )}
           </a>
           <div className="dock-stats">
-            <a className="elo-pill" onClick={() => navTo('profile')} title={t('pz_rating')}>
+            <a className="elo-pill" href="#/profile" onClick={(e) => { e.preventDefault(); navTo('profile') }} title={t('pz_rating')}>
               <BoltIcon size={12} color={elo.tier.color} />
-              <span>{id.formatted}</span>
+              <span>{displayId.formatted}</span>
             </a>
-            <a className="coin-pill" onClick={() => navTo('shop')} title={t('ink_coins')}>
+            <a className="coin-pill" href="#/shop" onClick={(e) => { e.preventDefault(); navTo('shop') }} title={t('ink_coins')}>
               <CoinIcon size={13} />
               <span>{coins}</span>
             </a>
-            <div className="lang-select-wrap" title="Language">
+            <label className="lang-select-wrap" title="Language">
               <GlobeIcon size={12} />
-              <select className="lang-select" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+              <select className="lang-select" aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
                 {LANGS.map((l) => <option key={l.code} value={l.code}>{l.code.toUpperCase()}</option>)}
               </select>
-            </div>
+            </label>
           </div>
         </div>
       </aside>
 
       <div className="atelier-main">
+        {(sync === 'offline' || sync === 'conflict') && (
+          <div role="alert" className="save-warning">
+            <span>
+              {sync === 'conflict'
+                ? (isTh ? 'พบข้อมูลใหม่กว่าจากอุปกรณ์อื่น หยุดซิงก์ชั่วคราวเพื่อป้องกันการเขียนทับ' : 'Newer save found on another device. Sync paused.')
+                : (isTh ? 'ไม่สามารถซิงก์ได้ชั่วคราว กำลังใช้ข้อมูลบนเครื่อง' : 'Sync unavailable. Using local progress.')}
+            </span>
+            <button type="button" onClick={backupSave}>{isTh ? 'ดาวน์โหลดสำเนา' : 'Download backup'}</button>
+          </div>
+        )}
         {route === 'home' && <Home />}
         {route === 'bot' && <Play key="bot" mode="bot" />}
         {route === 'local' && <Play key="local" mode="local" />}
         {route === 'puzzle' && <Puzzle />}
         {route === 'analysis' && <Analysis />}
-        {route === 'online' && <Online room={q.get('room')} onOpenAuth={() => navTo('login')} />}
+        {route === 'online' && <Online query={q} />}
         {route === 'live' && <LiveChess />}
         {route === 'learn' && <Learn />}
         {route === 'shop' && <Shop />}
+        {route === 'premium' && <Shop />}
         {route === 'leaderboard' && <Leaderboard />}
-        {route === 'login' && <AuthPage mode="login" />}
-        {route === 'signup' && <AuthPage mode="signup" />}
         {route === 'profile' && <Profile />}
-        {route === 'premium' && <Premium />}
         {route === 'settings' && <Settings />}
         <footer>{t('footer')}</footer>
       </div>
 
       <ToastHost />
-      <FirstTimeGuide />
-
-      {live.activeInvite && (
-        <div className="modal" onClick={() => live.clearInvite()}>
-          <div className="authbox" style={{ position: 'relative', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
-            <div className="tape" />
-            <h3 className="hand" style={{ fontSize: '2.2rem', margin: '4px 0' }}>
-              <span className="live-dot" /> {isTh ? 'คำเชิญขึ้นสนาม Live Stage!' : 'Live Stage Board Invitation!'}
-            </h3>
-            <p style={{ margin: '6px 0 14px' }}>
-              <b>{live.activeInvite.fromTitle ? `[${live.activeInvite.fromTitle}] ` : ''}{live.activeInvite.fromName}</b>{' '}
-              {isTh ? `เชิญ ${live.activeInvite.toName} ขึ้นกระดานแข่งขันสด (ห้อง ${live.activeInvite.roomCode})` : `invited ${live.activeInvite.toName} to a live match (Room ${live.activeInvite.roomCode})`}
-            </p>
-            <div className="row">
-              <button className="on big" onClick={() => { const r = live.activeInvite!.roomCode; live.clearInvite(); go('online', 'room=' + r) }}>
-                {isTh ? 'ตอบรับ & ขึ้นกระดาษ' : 'Accept & Enter Match'}
-              </button>
-              <button className="big" onClick={() => live.clearInvite()}>{isTh ? 'ไว้ทีหลัง' : 'Decline'}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {route !== 'online' && route !== 'live' && <FirstTimeGuide />}
     </div>
   )
 }

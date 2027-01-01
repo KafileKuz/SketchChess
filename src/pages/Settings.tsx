@@ -1,3 +1,5 @@
+import {applyPalette} from '../store/shop'
+import { StrokeLab } from '../effects/LastStroke'
 import { useEffect, useState } from 'react'
 import { getFxMode, settings, type FxMode } from '../game/useBoardGame'
 import { LANGS, useLang, type Lang } from '../i18n'
@@ -15,7 +17,7 @@ import {
   playFinisherSfx,
   playLose,
   playMove,
-  playPaperRip,
+  playStroke,
   playPromote,
   playWin,
   setSoundEnabled,
@@ -33,7 +35,7 @@ const TEST_BY_SLOT: Record<CustomSfxSlot, () => void> = {
   move: playMove,
   capture: playCapture,
   check: playCheck,
-  checkmate: playPaperRip,
+  checkmate: () => playStroke('q'),
   finisher: playFinisherSfx,
   castle: playCastle,
   promote: playPromote,
@@ -61,7 +63,7 @@ export default function Settings() {
   const [coords, setCoords] = useState(() => settings.get('coords', true))
   const [highlightLast, setHighlightLast] = useState(() => settings.get('highlightLast', true))
   const [boardShake, setBoardShake] = useState(() => settings.get('boardShake', false))
-  const [effects, setEffects] = useState(() => settings.get('effects', true))
+  const [effects, setEffects] = useState(() => settings.get('extras', false))
   const [sound, setSound] = useState(() => settings.get('sound', true))
   const [uiSounds, setUiSounds] = useState(() => settings.get('uiSounds', true))
   const [volume, setVolume] = useState(() => Math.round(getVolume() * 100))
@@ -77,7 +79,7 @@ export default function Settings() {
     settings.set('coords', coords)
     settings.set('highlightLast', highlightLast)
     settings.set('boardShake', boardShake)
-    settings.set('effects', effects)
+    settings.set('extras', effects)
     settings.set('sound', sound)
     settings.set('uiSounds', uiSounds)
     settings.set('anim', animMs)
@@ -107,13 +109,14 @@ export default function Settings() {
     <div className="page" style={{ maxWidth: 920 }}>
       <h2 className="hand" style={{ marginTop: 0 }}>{t('settings')}</h2>
 
+      <StrokeLab th={isTh}/>
       <div className="settings-grid">
         <div className="shop-card settings-card">
           <div className="tape" />
-          <b>{isTh ? 'ธีมกระดาษ & กระดาน' : 'Sketchbook Theme & Board'}</b>
+          <b>{isTh ? 'ธีมและกระดาน' : 'Theme & board'}</b>
           <div className="theme-grid">
             {THEMES.map((th) => (
-              <button key={th.id} className={theme === th.id ? 'on theme-btn' : 'theme-btn'} onClick={() => setTheme(th.id)}>
+              <button key={th.id} className={theme === th.id ? 'on theme-btn' : 'theme-btn'} onClick={() => {setTheme(th.id);applyPalette('classic',true)}}>
                 <span className="swatch">
                   <i style={{ background: th.light }} />
                   <i style={{ background: th.dark }} />
@@ -142,7 +145,7 @@ export default function Settings() {
             <button onClick={() => playMove()}>{isTh ? 'เดินหมาก' : 'Move'}</button>
             <button onClick={() => playCapture()}>{isTh ? 'กินหมาก' : 'Capture'}</button>
             <button onClick={() => playCheck()}>{isTh ? 'รุก' : 'Check'}</button>
-            <button onClick={() => playPaperRip()}>{isTh ? 'เช็คเมท' : 'Checkmate'}</button>
+            <button onClick={() => playStroke('q')}>{isTh ? 'เช็คเมท' : 'Checkmate'}</button>
             <button onClick={() => playBrilliant()}>Brilliant</button>
             <button onClick={() => playFinisherSfx()}><SparkIcon size={13} /> Finisher</button>
           </div>
@@ -160,7 +163,7 @@ export default function Settings() {
           <label><input type="checkbox" checked={confirmResign} onChange={(e) => setConfirmResign(e.target.checked)} /> {isTh ? 'ถามยืนยันก่อนกดยอมแพ้ (Resign)' : 'Confirm before resigning'}</label>
           <label><input type="checkbox" checked={liveEval} onChange={(e) => setLiveEval(e.target.checked)} /> {isTh ? 'แสดงแถบประเมินพลัง (Eval Bar) ระหว่างเล่น' : 'Show Eval Bar during live match'}</label>
           <label><input type="checkbox" checked={effects} onChange={(e) => setEffects(e.target.checked)} /> {t('set_fx')}</label>
-          <label><input type="checkbox" checked={cutscenes} onChange={(e) => setCutscenes(e.target.checked)} /> {isTh ? 'คัตซีนเช็คเมท & กินควีน/En Passant' : 'Checkmate & Special Capture Cutscenes'}</label>
+          <label><input type="checkbox" checked={cutscenes} onChange={(e) => setCutscenes(e.target.checked)} /> {isTh ? 'คัตซีนรุกฆาตและกินหมากพิเศษในโหมดจัดเต็ม' : 'Checkmate and capture films in Cinema mode'}</label>
           <label>
             {isTh ? 'โหมดเอฟเฟกต์ Canvas (VFX Mode)' : 'Canvas VFX Mode'}
             <select value={fxMode} onChange={(e) => setFxMode(e.target.value as FxMode)}>

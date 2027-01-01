@@ -16,8 +16,9 @@ type Entry = { en: string; th: string; ja?: string; zh?: string; ko?: string; es
 const DICT = {
   // Nav & Footer
   nav_home: { en: 'Home', th: 'หน้าหลัก', ja: 'ホーム', zh: '首页', ko: '홈', es: 'Inicio' },
+  nav_local: { en:'Two players',th:'เล่นสองคน',ja:'二人対戦',zh:'双人对局',ko:'2인 대전',es:'Dos jugadores' },
   nav_bot: { en: 'Play Bot', th: 'เล่นกับบอท', ja: 'ボット対戦', zh: '人机对战', ko: '봇 대전', es: 'Jugar Bot' },
-  nav_puzzle: { en: 'Puzzles', th: 'Puzzle Bot', ja: '詰将棋', zh: '战术题', ko: '퍼즐', es: 'Problemas' },
+  nav_puzzle: { en: 'Puzzles', th: 'โจทย์หมากรุก', ja: '詰将棋', zh: '战术题', ko: '퍼즐', es: 'Problemas' },
   nav_online: { en: 'Online', th: 'ออนไลน์', ja: 'オンライン', zh: '在线对战', ko: '온라인', es: 'En línea' },
   nav_live: { en: 'Live', th: 'ไลฟ์สด', ja: 'ライブ', zh: '直播', ko: '라이브', es: 'En vivo' },
   nav_analysis: { en: 'Game Review', th: 'รีวิวเกม', ja: '棋譜解析', zh: '复盘分析', ko: '게임 리뷰', es: 'Revisión' },
@@ -40,8 +41,8 @@ const DICT = {
   hero_title_1: { en: 'Chess,', th: 'หมากรุกที่', ja: '手描きの', zh: '手绘墨线', ko: '손으로 그린', es: 'Ajedrez,' },
   hero_title_2: { en: 'Hand-Inked', th: 'วาดด้วยมือ', ja: 'チェス世界', zh: '国际象棋', ko: '체스 스튜디오', es: 'Dibujado a mano' },
   hero_desc: {
-    en: 'SketchChess is a cream-paper, ink-drawn chess studio. Play Bullet, Blitz, or Rapid with Opening Book detection, Paper-Rip captures & checkmate cutscenes.',
-    th: 'SketchChess คือกระดานหมากรุกลายเส้นหมึกบนกระดาษครีม เล่นได้ทั้ง Bullet, Blitz, Rapid พร้อมสูตรเปิดเกม (Book), เอฟเฟกต์ฉีกกระดาษ และคัตซีนเช็คเมทสุดเท่',
+    en: 'Play Bullet, Blitz or Rapid with a friend or a bot, then review your game with Stockfish.',
+    th: 'เล่นหมากรุกกับเพื่อนหรือบอท เลือกเวลาแบบ Bullet, Blitz หรือ Rapid แล้วทบทวนเกมกับ Stockfish',
     ja: 'クリーム紙とインク線のチェススタジオ。Bullet・Blitz・Rapid、定跡判定、ペーパーリップ演出を搭載。',
     zh: 'SketchChess 是一款手绘奶油纸风格象棋应用，支持超快棋、开局库识别与撕纸绝杀过场动画。',
     ko: '크림 종이와 잉크 펜 스타일 체스. 불릿/블리츠/래피드, 오프닝 북, 페이퍼 립 연출을 즐겨보세요.',
@@ -51,10 +52,10 @@ const DICT = {
   hero_puzzles: { en: 'Try Puzzles', th: 'ลองโจทย์ Puzzle', ja: 'パズルを解く', zh: '挑战战术题', ko: '퍼즐 풀기', es: 'Probar Problemas' },
   card_bot_t: { en: 'Play vs Bot', th: 'เล่นกับบอท', ja: 'ボット対戦', zh: '人机对战', ko: '봇 대전', es: 'Jugar vs Bot' },
   card_bot_d: { en: '8 levels from Sketch Novice to full-power Stockfish 19', th: '8 ระดับ ตั้งแต่ลูกเจี๊ยบหมึกถึง Stockfish 19 เต็มกำลัง', ja: '初心者からStockfish 19本気まで8段階', zh: '8个等级，从新手到满血 Stockfish 19', ko: '입문부터 Stockfish 19까지 8단계', es: '8 niveles hasta Stockfish 19 al máximo' },
-  card_puzzle_t: { en: 'Puzzle Bot', th: 'Puzzle Bot', ja: 'パズルボット', zh: '战术谜题', ko: '퍼즐 봇', es: 'Puzzle Bot' },
+  card_puzzle_t: { en: 'Puzzle Bot', th: 'โจทย์หมากรุก', ja: 'パズルボット', zh: '战术谜题', ko: '퍼즐 봇', es: 'Puzzle Bot' },
   card_puzzle_d: { en: 'Chess.com-style tactical puzzles with opponent blunder replay & live Stockfish generator', th: 'โจทย์แท็กติกสไตล์ Chess.com เดินตาพลาดให้ดูก่อน พร้อมบอทสร้างโจทย์สด' },
   card_online_t: { en: 'Play Online', th: 'เล่นออนไลน์', ja: 'オンライン', zh: '在线对战', ko: '온라인 대전', es: 'Jugar en línea' },
-  card_online_d: { en: 'Create a room, share a 6-digit code, and play live with friends', th: 'สร้างห้อง แชร์รหัสห้อง 6 หลัก เล่นกับเพื่อนทันที' },
+  card_online_d: { en: 'Find a match or share an 8-character room code', th: 'จับคู่ หรือชวนเพื่อนด้วยรหัสห้อง 8 ตัว' },
   card_local_t: { en: 'Pass & Play', th: '2 คนเครื่องเดียว', ja: '2人対戦', zh: '双人同屏', ko: '2인 대전', es: 'Pasar y jugar' },
   card_local_d: { en: 'Two players face-to-face on the same board', th: 'นั่งเล่นกับเพื่อนบนจอเดียวกัน' },
   card_analysis_t: { en: 'Game Review', th: 'รีวิวเกม', ja: '棋譜解析', zh: '复盘分析', ko: '게임 리뷰', es: 'Revisión' },
@@ -214,3 +215,4 @@ export function useLang() {
   }, [])
   return { lang: currentLang, setLang, t: (k: Key) => t(k, currentLang) }
 }
+

@@ -9,7 +9,7 @@ export type FxKind =
   | 'promotion' | 'underpromotion' | 'queenfall' | 'david' | 'enpassant' | 'castle' | 'pig'
   | 'bongcloud' | 'botez' | 'kingwalk'
 
-export interface Fx { kind: FxKind; piece: PieceSymbol; src: Square; targets: Square[]; title: string; sub: string; color: string }
+export interface Fx { strike?: import("./LastStroke").Strike; kind: FxKind; piece: PieceSymbol; src: Square; targets: Square[]; title: string; sub: string; color: string }
 
 const VAL: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
 const F = 'abcdefgh'

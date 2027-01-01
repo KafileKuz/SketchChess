@@ -13,9 +13,9 @@ export interface FounderState {
 
 const KEY = 'sketch.founder'
 const PREMIUM_KEY = 'sketch.lifetimePremium'
-const EXPECTED_FOUNDER_KEY = (import.meta.env.VITE_FOUNDER_KEY as string | undefined) || 'CRAFTICAL-KUZ'
-const ENV_FOUNDER_EMAIL = (import.meta.env.VITE_FOUNDER_EMAIL as string | undefined)?.toLowerCase()
-const ENV_FOUNDER_UID = import.meta.env.VITE_FOUNDER_UID as string | undefined
+
+
+
 
 const subs = new Set<() => void>()
 const notify = () => subs.forEach((f) => f())
@@ -50,23 +50,9 @@ const saveFounder = (st: FounderState) => {
  * STRICT NON-GUEST CHECK:
  * Guests can NEVER obtain founder/Kuz privileges even if they type "Kafile" or "Kuz".
  */
-export function isVerifiedFounder(user: UserProfile | null): boolean {
-  if (!user || user.isGuest) return false
-  const st = readFounder()
-  if (st.founderUnlockedUid && st.founderUnlockedUid === user.uid) return true
-  if (ENV_FOUNDER_UID && user.uid === ENV_FOUNDER_UID) return true
-  if (ENV_FOUNDER_EMAIL && user.email?.toLowerCase() === ENV_FOUNDER_EMAIL) return true
-  return false
-}
-
-export function unlockFounderForUser(user: UserProfile | null, keyInput: string): boolean {
-  if (!user || user.isGuest) return false
-  if (keyInput.trim().toUpperCase() !== EXPECTED_FOUNDER_KEY.toUpperCase()) return false
-  const st = readFounder()
-  // Remains incognito (kuzActive: false) by default until unleashed mid-match!
-  saveFounder({ ...st, founderUnlockedUid: user.uid, kuzActive: false })
-  return true
-}
+// Public edition has no client-side route for assigning founder privileges.
+export function isVerifiedFounder(_user: UserProfile | null): boolean { return false }
+export function unlockFounderForUser(_user: UserProfile | null, _keyInput: string): boolean { return false }
 
 export function activateKuzBoss() {
   const st = readFounder()

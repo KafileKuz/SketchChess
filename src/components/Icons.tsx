@@ -98,6 +98,36 @@ export const PenIcon = ({ size, ...p }: P) => (
 export const StampIcon = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><path d="M5 20h14M6 16h12v-2a2 2 0 0 0-2-2h-2l1-5a3 3 0 1 0-6 0l1 5H8a2 2 0 0 0-2 2z" /></svg>
 )
+export const HomeIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z" /></svg>
+)
+export const UsersIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 19.5a6.5 6.5 0 0 1 13 0" /><circle cx="17" cy="9" r="2.6" /><path d="M16.5 14a5.2 5.2 0 0 1 5 5.5" /></svg>
+)
+export const RadioIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><circle cx="12" cy="12" r="2.2" fill="currentColor" /><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5" /></svg>
+)
+export const SlidersIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /><circle cx="9" cy="6" r="2" fill="var(--surface, #fff)" /><circle cx="15" cy="12" r="2" fill="var(--surface, #fff)" /><circle cx="10" cy="18" r="2" fill="var(--surface, #fff)" /></svg>
+)
+export const VolumeIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.8 5.2a9.5 9.5 0 0 1 0 13.6" /></svg>
+)
+export const MuteIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><line x1="22" y1="9" x2="16" y2="15" /><line x1="16" y1="9" x2="22" y2="15" /></svg>
+)
+export const FocusIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" /></svg>
+)
+export const ShuffleIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><polyline points="16 3 21 3 21 8" /><line x1="4" y1="20" x2="21" y2="3" /><polyline points="21 16 21 21 16 21" /><line x1="15" y1="15" x2="21" y2="21" /><line x1="4" y1="4" x2="9" y2="9" /></svg>
+)
+export const FlipIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M7 4v16M7 4l-3 3M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3" /></svg>
+)
+export const UndoIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+)
 
 export function ItemIcon({ id, size = 28 }: { id: string; size?: number }) {
   if (id === 'paper_rip' || id === 'cap_paper_rip' || id === 'origami_crush') return <TearIcon size={size} />

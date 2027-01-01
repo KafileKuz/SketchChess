@@ -1,3 +1,4 @@
+import {scheduleSave,scoped} from './player'
 import { useEffect, useState } from 'react'
 import type { MoveClass } from '../engine/stockfish'
 
@@ -52,7 +53,7 @@ const defaultElo = (): EloState => ({
 
 export function getEloState(): EloState {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = localStorage.getItem(scoped(KEY))
     if (!raw) return defaultElo()
     const parsed = JSON.parse(raw) as Partial<EloState>
     if (typeof parsed.rating !== 'number') return defaultElo()
@@ -72,8 +73,8 @@ export function getEloState(): EloState {
 }
 
 function saveEloState(st: EloState) {
-  localStorage.setItem(KEY, JSON.stringify(st))
-  localStorage.setItem('mis.rating', JSON.stringify(st.rating))
+  localStorage.setItem(scoped(KEY), JSON.stringify(st))
+  scheduleSave()
   notify()
 }
 
@@ -98,11 +99,10 @@ export function getRankTier(rating: number, provisional = false): RankTier {
   return { code: 'GM', nameEn: 'Grandmaster', nameTh: 'Grandmaster (GM)', color: '#9c7008', bg: '#fdf2c5', minElo: 2400, isHighElo: true }
 }
 
-const GOOD_SET = new Set<MoveClass>(['brilliant', 'great', 'best', 'good', 'book'])
-
 export function recordGameResult(params: {
   result: 'win' | 'loss' | 'draw'
   opponentElo: number
+  scores:number[]
   classes: (MoveClass | undefined)[]
   totalPlayerMoves: number
 }): { nextState: EloState; delta: number; accuracy: number; blunders: number } {
@@ -110,13 +110,8 @@ export function recordGameResult(params: {
   const evaluated = params.classes.filter((c): c is MoveClass => !!c)
   const blunders = evaluated.filter((c) => c === 'blunder').length
   const mistakes = evaluated.filter((c) => c === 'mistake').length
-  const inaccuracies = evaluated.filter((c) => c === 'inaccuracy').length
-  const good = evaluated.filter((c) => GOOD_SET.has(c)).length
-
-  const denom = Math.max(1, evaluated.length)
-  const accuracy = evaluated.length
-    ? Math.max(5, Math.min(100, Math.round(((good + inaccuracies * 0.55 + mistakes * 0.2) / denom) * 100)))
-    : (params.result === 'win' ? 78 : params.result === 'draw' ? 62 : 42)
+  const measured=params.scores.length>0 && params.scores.length===params.totalPlayerMoves
+  const accuracy=measured?Math.round(params.scores.reduce((sum,v)=>sum+v,0)/params.scores.length):0
 
   const moveDenom = Math.max(1, params.totalPlayerMoves, evaluated.length)
   const blunderRatio = (blunders + mistakes * 0.5) / moveDenom
@@ -131,7 +126,7 @@ export function recordGameResult(params: {
     delta = Math.round(k * (score - expected))
 
     // Strong play bonus climbs quickly toward real high Elo
-    if (params.result === 'win' && accuracy >= 78) {
+    if (params.result === 'win' && measured && accuracy >= 78) {
       delta += Math.round((accuracy - 70) * 3)
     }
     // Severe blunder penalty during placement can push beginners all the way toward 100
@@ -143,8 +138,8 @@ export function recordGameResult(params: {
   } else {
     // Settled Elo: ~ +/- 8-10 points for even matches
     delta = Math.round(18 * (score - expected))
-    if (params.result === 'win' && accuracy >= 85) delta = Math.max(delta, 9) + 1
-    else if (params.result === 'loss' && accuracy >= 85) delta = Math.min(-4, delta + 2)
+    if (params.result === 'win' && measured && accuracy >= 85) delta = Math.max(delta, 9) + 1
+    else if (params.result === 'loss' && measured && accuracy >= 85) delta = Math.min(-4, delta + 2)
     else if (params.result === 'win' && delta < 4) delta = 4
     else if (params.result === 'loss' && delta > -4) delta = -4
   }

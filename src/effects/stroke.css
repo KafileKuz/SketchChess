@@ -1,0 +1,22 @@
+.last-stroke{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:14;overflow:hidden;animation:ink-settle 1.26s both}
+.last-stroke .ink{stroke-dasharray:1;animation:ink-run .36s .09s cubic-bezier(.3,.6,.45,1) both}
+.last-stroke .imprint{animation:imprint .29s .36s both}
+@keyframes ink-settle{0%{opacity:0}12%,77%{opacity:1}100%{opacity:.56}}
+@keyframes ink-run{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes imprint{from{opacity:0;transform:scale(1.19)}to{opacity:1;transform:scale(1)}}
+.stroke-lab{display:grid;grid-template-columns:minmax(170px,31%) 1fr;align-items:center;gap:clamp(16px,3vw,36px);padding:20px;margin-bottom:20px;color:#302939;background:linear-gradient(110deg,#fbf1d9,#fffaf0);border:2px solid #392f35;border-radius:16px;box-shadow:3px 4px #392f35}
+.stroke-lab small{letter-spacing:.14em;color:#814735;font-weight:bold}
+.stroke-lab h3{font-size:1.6rem;margin:5px 0}
+.stroke-lab p{margin:0 0 12px;line-height:1.55}
+.stroke-lab .row{flex-wrap:wrap;align-items:center;gap:7px;margin-top:10px}
+.stroke-lab .row button{flex:0 0 auto;padding:7px 12px;white-space:nowrap}.stroke-lab .row label{display:flex;align-items:center;gap:5px;font-size:.91rem}.stroke-sample{position:relative;aspect-ratio:1;border:2px solid #443836;border-radius:6px;background:repeating-conic-gradient(#ecd8b6 0 25%,#fff7e5 0 50%) 0 0/25% 25%}
+.stroke-sample>div svg,.stroke-sample>div img{width:100%;height:100%}
+.ink-seal{position:fixed;top:12%;left:50%;transform:translateX(-50%);z-index:150;background:#243451;color:#ffdf95;letter-spacing:.12em;border:1px solid #ffdf95;box-shadow:0 4px 14px #21315e33;padding:9px 18px;border-radius:8px;pointer-events:none;animation:ink-settle .86s both;white-space:nowrap}
+@media(max-width:630px){.stroke-lab{grid-template-columns:1fr}.stroke-sample{width:min(100%,210px);margin:auto}}
+.last-stroke.still,.last-stroke.still *{animation:none}
+@media(prefers-reduced-motion:reduce){.last-stroke,.last-stroke *,.ink-seal{animation:none}}
+
+.ink-corners{position:absolute;pointer-events:none;z-index:9;animation:corner-seal .44s both}
+@keyframes corner-seal{from{opacity:0;transform:scale(.85)}32%,60%{opacity:1;transform:scale(1)}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){.ink-corners{display:none}}
+.stroke-lab select{font:inherit;max-width:100%;padding:5px 10px;border:1px solid #958678;color:#302939;background:#fff8e9;border-radius:9px}

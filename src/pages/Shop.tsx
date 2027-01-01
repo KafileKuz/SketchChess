@@ -7,12 +7,15 @@ import { getPaperFX, setVfxSource, usePaperShop, type PaperFxInstance, type Pape
 import type { StudioVfxInstance } from '../effects/studioVfx'
 import {
   SHOP_ITEMS,
+  palettes,
+  applyPalette,
   useShop,
   type CaptureFxId,
   type FinisherId,
   type MoveFxId,
   type ShopItem,
 } from '../store/shop'
+import { THEMES, useTheme } from '../store/theme'
 import { showToast } from '../components/Toast'
 import { playBuy, playByName, playEquip, playError, playFinisherSfx } from '../game/sound'
 import { useLang } from '../i18n'
@@ -51,7 +54,7 @@ const FINISHER_SCENARIOS: Record<string, FinisherScenario> = {
   finPro: { fen: MATE_FEN, from: 'a1', to: 'a8', piece: 'r', king: 'g8', winner: 'w', kingCode: 'bk', pieceCode: 'wr', kind: 'r' },
 }
 
-type Tab = 'paper_finisher' | 'paper_capture' | 'paper_trail' | 'paper_land' | 'paper_mate' | 'finisher' | 'capture' | 'move' | 'meme'
+type Tab = 'boards' | 'paper_finisher' | 'paper_capture' | 'paper_trail' | 'paper_land' | 'paper_mate' | 'finisher' | 'capture' | 'move' | 'meme'
 
 const ITEM_RARITY = (price: number): 'common' | 'rare' | 'epic' | 'legendary' =>
   price === 0 ? 'common' : price < 70 ? 'rare' : price < 120 ? 'epic' : 'legendary'
@@ -74,7 +77,9 @@ export default function Shop() {
   const paperRef = useRef<PaperFxInstance | null>(null)
   const studioRef = useRef<StudioVfxInstance | null>(null)
 
-  const [tab, setTab] = useState<Tab>('paper_finisher')
+  const [tab, setTab] = useState<Tab>('boards')
+  const { theme, setTheme } = useTheme()
+  const [activePalette, setActivePalette] = useState(() => document.documentElement.dataset.palette || 'classic')
   const [pFin, setPFin] = useState<FinisherId>(finisher)
   const [pCap, setPCap] = useState<CaptureFxId>(captureFx)
   const [pMove, setPMove] = useState<MoveFxId>(moveFx)
@@ -95,6 +100,7 @@ export default function Shop() {
     }
   })
 
+  const isBoardsTab = tab === 'boards'
   const isPaperTab = tab.startsWith('paper_')
   const paperSlot = (isPaperTab ? tab.replace('paper_', '') : 'finisher') as PaperSlot
 
@@ -269,6 +275,7 @@ export default function Shop() {
   const finInfoMap = getPaperFX()?.finishers ?? {}
 
   const studioTabs: [Tab, string][] = [
+    ['boards', isTh ? 'สีกระดาน & ธีม' : 'Board Palettes'],
     ['finisher', isTh ? 'Studio เช็คเมท (10)' : 'Studio Finishers (10)'],
     ['capture', isTh ? 'Studio กินหมาก (10)' : 'Studio Captures (10)'],
     ['move', isTh ? 'Studio เส้นลาก (16)' : 'Studio Trails (16)'],
@@ -351,7 +358,117 @@ export default function Shop() {
 
       <div className="shop-layout">
         <div className="shop-grid">
-          {isPaperTab
+          {isBoardsTab ? (
+            <>
+              {THEMES.map((thItem) => {
+                const isActive = theme === thItem.id && activePalette === 'classic'
+                return (
+                  <div key={`theme-${thItem.id}`} className={`shop-card ${isActive ? 'equipped' : ''}`}>
+                    {isActive && <span className="card-stamp">ACTIVE</span>}
+                    <div className="shop-top" style={{ justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span className="swatch" style={{ width: 34, height: 34, borderRadius: 9, overflow: 'hidden', display: 'inline-grid', gridTemplateColumns: '1fr 1fr', border: '1px solid var(--line-strong)', flexShrink: 0 }}>
+                          <i style={{ background: thItem.light }} />
+                          <i style={{ background: thItem.dark }} />
+                        </span>
+                        <div>
+                          <b>{thItem.name[lk]}</b>
+                          <div className="shop-cat">{isTh ? 'ธีมกระดานหลัก' : 'Site Theme'}</div>
+                        </div>
+                      </div>
+                      <span className="tag rare">{isTh ? 'ฟรี' : 'FREE'}</span>
+                    </div>
+                    <p>{isTh ? 'โทนสีกระดานหลักที่เข้ากับสไตล์ Craftical Cream & White' : 'Craftical Cream & White board palette synced everywhere.'}</p>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className={isActive ? 'on' : ''}
+                        disabled={isActive}
+                        onClick={() => {
+                          setTheme(thItem.id)
+                          applyPalette('classic', true)
+                          setActivePalette('classic')
+                          setPreviewLabel(thItem.name[lk])
+                          playEquip()
+                          showToast(isTh ? `ใช้ธีม "${thItem.name.th}" แล้ว` : `Equipped "${thItem.name.en}"`)
+                        }}
+                      >
+                        {isActive ? <><CheckIcon size={14} /> {t('shop_btn_equipped')}</> : t('shop_btn_equip')}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+              {palettes.filter((p) => p.id !== 'classic').map((p) => {
+                const isOwned = !p.price || owned.includes(p.id)
+                const equipped = activePalette === p.id
+                const pName = p[lk]
+                return (
+                  <div key={p.id} className={`shop-card ${equipped ? 'equipped' : ''}`}>
+                    {equipped && <span className="card-stamp">EQUIPPED</span>}
+                    <div className="shop-top" style={{ justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span className="swatch" style={{ width: 34, height: 34, borderRadius: 9, overflow: 'hidden', display: 'inline-grid', gridTemplateColumns: '1fr 1fr', border: '1px solid var(--line-strong)', flexShrink: 0 }}>
+                          <i style={{ background: p.colors[0] }} />
+                          <i style={{ background: p.colors[1] }} />
+                        </span>
+                        <div>
+                          <b>{pName}</b>
+                          <div className="shop-cat">{isTh ? 'สีกระดานพิเศษ' : 'Special Palette'}</div>
+                        </div>
+                      </div>
+                      <span className={`tag ${p.price === 0 ? 'common' : p.price < 100 ? 'rare' : 'epic'}`}>{p.price === 0 ? (isTh ? 'ฟรี' : 'FREE') : `${p.price} INK`}</span>
+                    </div>
+                    <p>{isTh ? 'เปลี่ยนสีช่องกระดานในทุกโหมดการเล่น พร้อมซิงก์ขึ้น CraftID' : 'Custom playing-square palette synced with CraftID.'}</p>
+                    <div className="row">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          applyPalette(p.id, false)
+                          setPreviewLabel(pName)
+                        }}
+                      >
+                        <PlayIcon size={13} /> {t('shop_btn_preview')}
+                      </button>
+                      {!isOwned ? (
+                        <button
+                          type="button"
+                          className="on"
+                          onClick={() => {
+                            if (applyPalette(p.id, true)) {
+                              setActivePalette(p.id)
+                              playBuy()
+                              showToast(isTh ? `ปลดล็อก & ใช้ "${p.th}" แล้ว!` : `Unlocked & equipped "${p.en}"!`)
+                            } else {
+                              playError()
+                              showToast(isTh ? `เหรียญหมึกไม่พอ (ต้องการ ${p.price})` : `Not enough Ink Coins (need ${p.price})`)
+                            }
+                          }}
+                        >
+                          {t('shop_btn_buy')} <CoinIcon size={14} /> {p.price}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className={equipped ? 'on' : ''}
+                          disabled={equipped}
+                          onClick={() => {
+                            if (applyPalette(p.id, true)) {
+                              setActivePalette(p.id)
+                              playEquip()
+                              showToast(isTh ? `ใช้กระดาน "${p.th}" แล้ว` : `Equipped "${p.en}"`)
+                            }
+                          }}
+                        >
+                          {equipped ? <><CheckIcon size={14} /> {t('shop_btn_equipped')}</> : t('shop_btn_equip')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </>
+          ) : isPaperTab
             ? paperItems.map((item) => {
                 const isOwned = paper.owned.includes(item.id)
                 const equipped = paper.loadout[paperSlot] === item.id

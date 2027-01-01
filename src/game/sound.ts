@@ -73,6 +73,7 @@ export const getVolume = (): number => {
 
 export function setSoundEnabled(v: boolean) {
   localStorage.setItem('mis.sound', JSON.stringify(v))
+  localStorage.setItem('paper.sound', JSON.stringify(v))
   window.PaperSFX?.setEnabled(v)
 }
 
@@ -294,12 +295,14 @@ function tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.
   if (!isSoundEnabled()) return
   try {
     const v = vol * getVolume()
+    if (v <= 0) return
     const c = getCtx(), t = c.currentTime + delay
     const o = c.createOscillator(), gn = c.createGain()
     o.type = type
     o.frequency.setValueAtTime(freq, t)
     o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur)
-    gn.gain.setValueAtTime(Math.max(0.001, v), t)
+    gn.gain.setValueAtTime(0.0001, t)
+    gn.gain.linearRampToValueAtTime(Math.max(0.001, v),t+.002)
     gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
     o.connect(gn).connect(c.destination); o.start(t); o.stop(t + dur)
   } catch { /* audio unavailable */ }
@@ -309,6 +312,7 @@ function noise(dur: number, freqStart: number, freqEnd: number, q = 1.2, vol = 0
   if (!isSoundEnabled()) return
   try {
     const v = vol * getVolume()
+    if (v <= 0) return
     const c = getCtx(), t = c.currentTime + delay
     const len = Math.max(1, Math.floor(c.sampleRate * dur))
     const buf = c.createBuffer(1, len, c.sampleRate)
@@ -321,7 +325,8 @@ function noise(dur: number, freqStart: number, freqEnd: number, q = 1.2, vol = 0
     filt.frequency.exponentialRampToValueAtTime(Math.max(60, freqEnd), t + dur)
 
     const gn = c.createGain()
-    gn.gain.setValueAtTime(Math.max(0.001, v), t)
+    gn.gain.setValueAtTime(0.0001, t)
+    gn.gain.linearRampToValueAtTime(Math.max(0.001, v),t+.002)
     gn.gain.exponentialRampToValueAtTime(0.001, t + dur)
 
     src.connect(filt).connect(gn).connect(c.destination)
@@ -340,16 +345,21 @@ function playPaper(name: string, fallback?: () => void) {
   fallback?.()
 }
 
-export const playMove = () => {
+const resonance:Record<string,number>={p:318,n:245,b:270,r:183,q:214,k:160}
+export const playMove = (piece='n') => {
   if (playCustomSlot('move')) return
-  tone(175, 0.052, 'sine', 0.24, 0, 88)
-  noise(0.025, 1100, 520, 0.9, 0.06)
+  const hz=(resonance[piece]||225)*(.986+.028*Math.random())
+  noise(.053,1750,580,1.3,.046)
+  knock(hz,.027,.115)
+  tone(hz*.67,.092,'sine',.043,.032,hz*.57)
 }
 
 export const playCapture = () => {
   if (playCustomSlot('capture')) return
-  tone(148, 0.078, 'triangle', 0.24, 0, 62)
-  noise(0.065, 1280, 480, 1.0, 0.13)
+  noise(.122,3100,490,1.3,.061,.014)
+  knock(306,0,.09)
+  knock(157,.049,.19)
+  noise(.086,1750,480,1,.1)
 }
 
 export const playCaptureRip = () => {
@@ -380,16 +390,14 @@ export const playCrumple = () => playPaper('crumple', () => noise(0.24, 1400, 36
 
 export const playCastle = () => {
   if (playCustomSlot('castle')) return
-  playPaper('castle', () => {
-    playMove()
-    setTimeout(playMove, 105)
-  })
+  knock(166,0,.13);noise(.12,2100,500,1.2,.07);knock(212,.118,.13)
 }
 
 export const playCheck = () => {
   if (playCustomSlot('check')) return
-  tone(587.33, 0.12, 'sine', 0.14, 0, 587.33)
-  tone(880, 0.18, 'sine', 0.13, 0.065, 880)
+  knock(230,0,.13)
+  noise(.092,1120,4300,2.2,.04,.01)
+  tone(1172,.26,'sine',.064,.044,1168)
 }
 
 export const playPromote = () => {
@@ -397,11 +405,29 @@ export const playPromote = () => {
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.22, 'sine', 0.13, i * 0.06, f * 1.003))
 }
 
+function knock(hz:number, t:number, gain:number) {
+  tone(hz,.114,'sine',gain,t,hz*.88)
+  tone(hz*2.76,.056,'sine',gain*.43,t,hz*2.5)
+  noise(.024,2800,950,1.35,gain*.67,t)
+}
+function metal() {
+  tone(1351,.34,'sine',.048,.17,1349)
+  tone(2124,.24,'sine',.024,.175,2119)
+}
 export const playPrismatic = () => {
   if (playCustomSlot('finisher')) return
-  [523.25, 659.25, 783.99, 987.77, 1318.5].forEach((f, i) => {
-    tone(f, 0.36, 'sine', 0.11, i * 0.06, f * 1.002)
-  })
+  knock(190,0,.14); metal()
+}
+export function playStroke(piece:string,foil=false){
+  if (localStorage.getItem('mis.mateSound') === 'paper') { playPaperRip(); return }
+  if (!isSoundEnabled() || !getVolume() || playCustomSlot('checkmate') || playCustomSlot('finisher')) return
+  // Weight, surface and spacing follow the pen marks. One accent per ending.
+  if(piece==='n'){ knock(325,0,.13); knock(193,.115,.18) }
+  else if(piece==='r'){ knock(155,0,.21); noise(.18,925,240,1.6,.1,.042); knock(119,.19,.12) }
+  else if(piece==='b'){ noise(.27,3200,670,1.4,.15); knock(273,.155,.14) }
+  else if(piece==='p'){ knock(354,0,.14); noise(.1,870,2250,2,.09,.077) }
+  else { knock(194,0,.18); noise(.22,2350,600,1.7,.088,.05); tone(844,.41,'sine',.059,.12,841) }
+  if (foil) metal()
 }
 
 export const playFinisherSfx = () => {
@@ -454,7 +480,12 @@ export const playCoin = () => playPaper('coin', () => {
 export const playWin = () => { if (!playCustomSlot('win')) playPaper('win', () => playBrilliant()) }
 export const playLose = () => { if (!playCustomSlot('lose')) playPaper('lose', () => playBlunder()) }
 export const playDraw = () => { if (!playCustomSlot('draw')) playPaper('draw', () => playMove()) }
-export const playClick = () => { if (isUiSoundEnabled() && !playCustomSlot('click')) playPaper('click') }
+let lastTap=-100
+export const playClick = () => {
+  if(!isUiSoundEnabled() || performance.now()-lastTap<70)return
+  lastTap=performance.now()
+  if(!playCustomSlot('click')){noise(.039,3200,950,1.6,.042);knock(465,.008,.035)}
+}
 export const playPage = () => { if (isUiSoundEnabled()) playPaper('page') }
 export const playEquip = () => playPaper('equip', () => playStamp())
 export const playBuy = () => playPaper('buy', () => playCoin())
@@ -521,9 +552,9 @@ const PAPER_CAP_SFX: Record<string, string> = {
   prismShatter: 'shatter',
 }
 
-export function sfx(mv: Move, g: Chess, fxKind?: FxKind) {
+export function sfx(mv: Move, g: Chess, fxKind?: FxKind, striker?:string, foil=false) {
   if (!isSoundEnabled()) return
-  if (g.isCheckmate()) { playPaperRip(); return }
+  if (g.isCheckmate()) { playStroke(striker ?? mv.promotion ?? mv.piece, foil); return }
   if (fxKind === 'sniper') { playSniper(); return }
   if (fxKind && ['fork', 'royalfork', 'pin', 'skewer', 'doublecheck'].includes(fxKind)) { playTactic(); return }
   if (mv.isKingsideCastle() || mv.isQueensideCastle()) { playCastle(); return }
@@ -544,7 +575,7 @@ export function sfx(mv: Move, g: Chess, fxKind?: FxKind) {
     else playCapture()
     return
   }
-  playMove()
+  playMove(mv.piece)
 }
 
 export const ding = (good: boolean) => good

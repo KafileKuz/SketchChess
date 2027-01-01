@@ -1,3 +1,4 @@
+import {scheduleSave,scoped} from './player'
 import { useEffect, useState } from 'react'
 
 export type FinisherId =
@@ -73,9 +74,9 @@ export const SHOP_ITEMS: ShopItem[] = [
 ]
 
 const get = <T,>(k: string, d: T): T => {
-  try { const v = localStorage.getItem('paper.' + k); return v == null ? d : JSON.parse(v) } catch { return d }
+  try { const v = localStorage.getItem(scoped('paper.' + k)); return v == null ? d : JSON.parse(v) } catch { return d }
 }
-const set = (k: string, v: unknown) => localStorage.setItem('paper.' + k, JSON.stringify(v))
+const set = (k: string, v: unknown) => {localStorage.setItem(scoped('paper.' + k), JSON.stringify(v));scheduleSave()}
 
 const subs = new Set<() => void>()
 const notify = () => subs.forEach((f) => f())
@@ -148,4 +149,27 @@ export function useShop() {
     equipCaptureFx,
     equipMoveFx,
   }
+}
+
+export const palettes=[
+ {id:'classic',price:0,th:'ตามธีมเว็บ',en:'Use site theme',colors:['var(--light)','var(--dark)']},
+ {id:'lagoon',price:0,th:'ทะเลสาบ',en:'Lagoon',colors:['#c3edf1','#5498a7']},
+ {id:'sunset',price:70,th:'สนธยากุหลาบ',en:'Rose dusk',colors:['#f4dee9','#bc799e']},
+ {id:'indigo',price:90,th:'ครามยามค่ำ',en:'Indigo',colors:['#d4ddff','#6179b8']},
+ {id:'iris',price:120,th:'ดอกไอริส',en:'Iris',colors:['#ecddff','#9d79bd']}
+]
+export function applyPalette(id=get<string>('palette','classic'),buy=false){
+ const item=palettes.find(p=>p.id===id)
+ if(!item)return false
+ if(item.price&&!getOwned().includes(id)){
+   if(!buy||!spendCoins(item.price))return false
+   set('owned',[...getOwned(),id])
+ }
+ if(buy)set('palette',id)
+ const root=document.documentElement
+ root.dataset.palette=id
+ root.style.setProperty('--board-day',item.colors[0])
+ root.style.setProperty('--board-night',item.colors[1])
+ if(buy)notify()
+ return true
 }

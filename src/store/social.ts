@@ -1,3 +1,4 @@
+import {getUser} from './auth'
 import { useEffect, useState } from 'react'
 import type { TitleCode } from './badges'
 
@@ -28,7 +29,8 @@ export interface ChatMessage {
 
 const PROFILE_KEY = 'sketch.extProfile'
 const FRIENDS_KEY = 'sketch.friends'
-const CHAT_KEY = 'sketch.chats'
+const chatKey=()=>getUser()?.uid?'sketch.chats.'+getUser()!.uid:'sketch.chats'
+window.addEventListener('storage',e=>{if(e.key===chatKey())notify()})
 
 const subs = new Set<() => void>()
 const notify = () => subs.forEach((f) => f())
@@ -135,7 +137,7 @@ export function removeFriend(id: string) {
 
 function readChats(): Record<string, ChatMessage[]> {
   try {
-    const raw = localStorage.getItem(CHAT_KEY)
+    const raw = localStorage.getItem(chatKey())
     return raw ? JSON.parse(raw) : {}
   } catch {
     return {}
@@ -145,12 +147,6 @@ function readChats(): Record<string, ChatMessage[]> {
 export function getChannelMessages(channelId: string): ChatMessage[] {
   const all = readChats()
   if (all[channelId]?.length) return all[channelId]
-  if (channelId.startsWith('live-')) {
-    return [
-      { id: 'm1', sender: 'GothamDraft', text: 'Welcome to the live board! Drop your move ideas.', ts: Date.now() - 45000, isMe: false },
-      { id: 'm2', sender: 'SiamCheckmate', text: 'Sacrifice the ROOOOK!', ts: Date.now() - 20000, isMe: false },
-    ]
-  }
   return []
 }
 
@@ -160,8 +156,8 @@ export function sendChatMessage(channelId: string, sender: string, text: string)
   const all = readChats()
   const list = all[channelId] ?? getChannelMessages(channelId)
   const msg: ChatMessage = { id: 'm-' + Date.now() + Math.random(), sender, text: clean, ts: Date.now(), isMe: true }
-  all[channelId] = [...list.slice(-39), msg]
-  localStorage.setItem(CHAT_KEY, JSON.stringify(all))
+  all[channelId] = [...list.slice(-99), msg]
+  localStorage.setItem(chatKey(), JSON.stringify(all))
   notify()
 }
 

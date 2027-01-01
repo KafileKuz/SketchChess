@@ -1,130 +1,62 @@
-import { BADGE } from './badges'
-import type { MoveClass } from '../engine/stockfish'
-import { getRankTier } from '../store/elo'
-import { useLang } from '../i18n'
-import { BoltIcon, CloseIcon, CoinIcon, RefreshIcon, SparkIcon, TrophyIcon } from './Icons'
+import {useEffect,useRef,useState} from 'react'
+import type {Chess} from 'chess.js'
+import type {MoveClass} from '../engine/stockfish'
+import {getRankTier} from '../store/elo'
+import {useLang} from '../i18n'
+import {CloseIcon,CoinIcon,RefreshIcon,ChartIcon} from './Icons'
+import {CheckmateCutscene,ending,pieceLabel} from './CheckmateCutscene'
+import {getFxMode,settings} from '../game/useBoardGame'
+import {playStroke} from '../game/sound'
+import {exportScore} from '../game/records'
 
 interface Props {
-  title: string
-  reason: string
-  coinsEarned: number
-  rating: number
-  provisional?: boolean
-  gamesPlayed?: number
-  ratingDelta: number
-  kuzSlayerBanner?: boolean
-  classes: (MoveClass | undefined)[]
-  onAnalyze: () => void
-  onRematch: () => void
-  onNewGame: () => void
-  onClose: () => void
+ human?:"w"|"b";bot?:string;autoFilm?:boolean;game:Chess;foil?:boolean;title:string;reason:string;coinsEarned:number;rating:number;provisional?:boolean
+ gamesPlayed?:number;ratingDelta:number;unrated?:boolean;kuzSlayerBanner?:boolean;classes:(MoveClass|undefined)[]
+ onAnalyze:()=>void;onRematch:()=>void;onNewGame:()=>void;onClose:()=>void
 }
-
-const HIGHLIGHTS: MoveClass[] = ['great', 'brilliant', 'best']
-
-export function GameOverModal({
-  title, reason, coinsEarned, rating, provisional = false, gamesPlayed = 10,
-  ratingDelta, kuzSlayerBanner = false, classes, onAnalyze, onRematch, onNewGame, onClose,
-}: Props) {
-  const { t, lang } = useLang()
-  const isTh = lang === 'th'
-  const deltaStr = ratingDelta >= 0 ? `+${ratingDelta}` : `${ratingDelta}`
-  const tier = getRankTier(rating, provisional)
-  const isWin = /win|ชนะ|victory/i.test(title)
-  const isDraw = /draw|เสมอ/i.test(title)
-  const stampText = isWin ? 'VICTORY' : isDraw ? 'DRAW' : 'DEFEAT'
-
-  return (
-    <div className="modal" onClick={onClose}>
-      <div className="torn-card" onClick={(e) => e.stopPropagation()}>
-        <div className="tape" />
-        <svg className="torn-edge top" viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden>
-          <polygon points="0,16 0,8 16,2 34,11 52,3 72,12 94,4 114,10 136,2 158,12 182,4 204,11 226,2 248,10 270,3 292,12 314,4 336,11 358,3 380,10 400,5 400,16" fill="#fbf6ea" />
-          <polyline points="0,8 16,2 34,11 52,3 72,12 94,4 114,10 136,2 158,12 182,4 204,11 226,2 248,10 270,3 292,12 314,4 336,11 358,3 380,10 400,5" fill="none" stroke="#2a2420" strokeWidth="2.2" />
-        </svg>
-
-        <div className="torn-body">
-          <button className="torn-close" onClick={onClose} aria-label={t('auth_close')}><CloseIcon size={16} /></button>
-          <div className={`go-stamp ${isWin ? 'win' : isDraw ? 'draw' : 'loss'}`}>{stampText}</div>
-
-          <div className="go-head">
-            <h2 className="hand go-title"><TrophyIcon size={28} /> {title}</h2>
-            <span className="go-reason">{reason}</span>
-          </div>
-
-          <div className="go-tier-row">
-            <span className={`rank-badge ${tier.isHighElo ? 'high-elo-glow' : ''}`} style={{ color: tier.color, background: tier.bg, borderColor: tier.color }}>
-              <b>{tier.code}</b> {isTh ? tier.nameTh : tier.nameEn}
-            </span>
-          </div>
-
-          {kuzSlayerBanner && (
-            <div className="preview-bar prismatic-card" style={{ margin: '8px 0', padding: '8px 12px', textAlign: 'left' }}>
-              <div>
-                <span className="title-badge prismatic-pill" style={{ marginRight: 6 }}>KUZ SLAYER</span>
-                <b>{isTh ? 'คุณโค่นบอส Kuz สำเร็จ!' : 'You Defeated Boss Kuz!'}</b>
-                <div style={{ fontSize: '.78rem' }}>
-                  {isTh ? 'ปลดล็อก Lifetime Premium ฟรี + กรอบ Prismatic + 1,000 เหรียญหมึก!' : 'Unlocked Lifetime Premium + Prismatic Frame + 1,000 Ink Coins!'}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {provisional && (
-            <div className="go-calib">
-              <div className="go-calib-head">
-                <span>{isTh ? `วัดระดับ Elo (10 เกมแรก): ${Math.min(10, gamesPlayed)}/10` : `Placement Calibration: ${Math.min(10, gamesPlayed)}/10`}</span>
-              </div>
-              <div className="progress"><div style={{ width: `${Math.min(10, gamesPlayed) * 10}%` }} /></div>
-            </div>
-          )}
-
-          <div className="go-stats">
-            <div className="go-stat">
-              <BoltIcon size={24} />
-              <div>
-                <div className="go-num">
-                  {rating}{provisional ? '?' : ''} <span className={ratingDelta >= 0 ? 'pos' : 'neg'}>{deltaStr}</span>
-                </div>
-                <div className="go-lbl">{t('pz_rating')}</div>
-              </div>
-            </div>
-            <div className="go-stat">
-              <CoinIcon size={24} />
-              <div>
-                <div className="go-num">+{coinsEarned}</div>
-                <div className="go-lbl">{t('ink_coins')}</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="go-badges-3">
-            {HIGHLIGHTS.map((k) => {
-              const count = classes.filter((c) => c === k).length
-              return (
-                <div key={k} className="go-bcard">
-                  <span className="pill" style={{ background: BADGE[k].color }}>{BADGE[k].glyph}</span>
-                  <b>{count}</b>
-                </div>
-              )
-            })}
-          </div>
-
-          <button className="on big go-review-btn" onClick={onAnalyze}>
-            <SparkIcon size={18} /> {t('analyze_detail')}
-          </button>
-
-          <div className="row" style={{ marginTop: 10 }}>
-            <button onClick={onNewGame}>{t('new_game')}</button>
-            <button onClick={onRematch}><RefreshIcon size={14} /> {t('rematch')}</button>
-          </div>
-        </div>
-
-        <svg className="torn-edge bot" viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden>
-          <polygon points="0,0 400,0 400,9 382,4 360,13 338,5 316,12 294,4 272,13 250,5 228,12 206,3 184,11 162,4 140,13 118,5 96,12 74,3 52,11 30,4 12,12 0,7" fill="#fbf6ea" />
-          <polyline points="0,7 12,12 30,4 52,11 74,3 96,12 118,5 140,13 162,4 184,11 206,3 228,12 250,5 272,13 294,4 316,12 338,5 360,13 382,4 400,9" fill="none" stroke="#2a2420" strokeWidth="2.2" />
-        </svg>
-      </div>
+export function GameOverModal(p:Props){
+ const {lang,t}=useLang(), th=lang==='th', game=p.game, scene=ending(game,p.foil)
+ const [film,setFilm]=useState(()=>p.autoFilm!==false&&!!scene&&settings.get('effects',true)&&settings.get('cutscenes',true)&&getFxMode()==='cinema'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+ const [replaying,replay]=useState(false)
+ const dialog=useRef<HTMLDialogElement>(null)
+ useEffect(()=>{
+  const element=dialog.current
+  if(!element||film)return
+  element.showModal()
+  return ()=>element.close()
+ },[film])
+ if(film&&scene)return <CheckmateCutscene scene={scene} preview={replaying} onFinish={()=>setFilm(false)}/>
+ const tier=getRankTier(p.rating,!!p.provisional), moves=game.history()
+ const result=game.getHeaders().Result
+ const score=result==='1/2-1/2'?'½ – ½':result==='1-0'?'1 – 0':result==='0-1'?'0 – 1':''
+ const winner=result==='1-0'?'w':result==='0-1'?'b':null
+ const seat=(side:'w'|'b')=><div className={winner===side?'victor':''}>
+    <strong>{side==='w'?(th?'ขาว':'White'):(th?'ดำ':'Black')}</strong>
+    {p.human&&<span>{side===p.human?(th?'คุณ':'You'):p.bot}</span>}
+    <small>{winner===null?(th?'เสมอ':'Draw'):winner===side?(th?'ชนะ':'Won'):(th?'แพ้':'Lost')}</small></div>
+ return <dialog ref={dialog} className="scorebook" aria-labelledby="scoretitle" onCancel={e=>{e.preventDefault();p.onClose()}} onClick={e=>{if(e.target===e.currentTarget)p.onClose()}}>
+  <div>
+   <header><span>Sketch<span>Chess</span></span><button aria-label={t('auth_close')} onClick={p.onClose}><CloseIcon size={17}/></button></header>
+   <section>
+    <div className="score-heading"><h2 id="scoretitle">{p.title}</h2><b>{score}</b></div>
+    <p>{scene?(th?'รุกฆาตด้วย':'Checkmate by ')+pieceLabel(scene.piece,th):p.reason}{moves.length>0&&'　·　'+Math.ceil(moves.length/2)+(th?' ตา':' moves')}</p>
+    <div className="score-sides">{seat('w')}{seat('b')}</div>
+    {game.isCheckmate()&&<div className="mate-seal">{th?'รุกฆาต':'Checkmate'} · {moves.at(-1)}</div>}
+    {!!moves.length&&<div className="score-line">{moves.slice(-5).map((san,i)=><span key={i}>{san}</span>)}</div>}
+    {scene&&<button className="film-again" onClick={()=>{playStroke(scene.piece,scene.foil);replay(true);setFilm(true)}}>▷　{th?'ดูฉากรุกฆาต':'Replay checkmate'}</button>}
+    <div className="score-facts">
+     <div><small>{th?'เหรียญหมึก':'Ink coins'}</small><b><CoinIcon size={17}/> +{p.coinsEarned}</b></div>
+     {p.unrated?<div><small>{th?'ประเภทเกม':'Format'}</small><b>{th?'ไม่จัดอันดับ':'Unrated'}</b></div>:
+      <div><small>{th?tier.nameTh:tier.nameEn} · Elo</small><b>{p.rating}{p.provisional?'?':''} ({p.ratingDelta>=0?'+':''}{p.ratingDelta})</b></div>}
     </div>
-  )
+    {!p.unrated&&p.provisional&&<small>{th?'เกมวัดระดับ':'Placement'}　{Math.min(10,p.gamesPlayed||0)}/10</small>}
+    {p.classes.some(Boolean)&&<small>{th?'ผลประเมินเบื้องต้น · ดูผลละเอียดในรีวิวเกม':'Quick estimate · Open review for a deeper search'}</small>}
+    {p.classes.some(Boolean)&&<p className="score-marks">{(['best','great','brilliant'] as const).map((name,i)=><span key={name}>{th?['ดีที่สุด','ยอดเยี่ยม','เฉียบคม'][i]:['Best','Great','Brilliant'][i]}　{p.classes.filter(c=>c===name).length}</span>)}</p>}
+    {p.kuzSlayerBanner&&<p>◇ Kuz Slayer · Premium + 1,000 {t('ink_coins')}</p>}
+    <button className="score-review" onClick={p.onAnalyze} disabled={!moves.length}><ChartIcon size={18}/> {t('analyze_game')}</button>
+    <div className="score-options"><button onClick={p.onRematch}><RefreshIcon size={14}/> {t('rematch')}</button><button onClick={p.onNewGame}>{t('new_game')}</button>
+    <button onClick={()=>exportScore(game.pgn())} aria-label={th?'ดาวน์โหลด PGN':'Download PGN'}>↓ PGN</button></div>
+   </section>
+  </div>
+ </dialog>
 }

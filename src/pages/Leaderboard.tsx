@@ -156,7 +156,7 @@ export default function Leaderboard() {
                     </div>
                   </td>
                   <td>
-                    <span className={`rank-badge mini ${tier.isHighElo ? 'high-elo-glow' : ''}`} style={{ color: tier.color, background: tier.bg, borderColor: tier.color }}>
+                    <span className={`rank-badge mini ${tier.isHighElo ? 'high-elo-glow' : ''}`}>
                       {tier.code} · {tier.nameEn}
                     </span>
                   </td>

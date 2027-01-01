@@ -1,0 +1,45 @@
+{
+  "name": "craftical-sketchchess",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "sketchchess.crafticalstudio.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "none",
+    "run_worker_first": [
+      "/api/chess/*",
+      "/craft/*",
+      "/api/session","/api/player"
+    ],
+    "binding": "ASSETS"
+  },
+  "main": "server/worker.mjs",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CLUB",
+        "class_name": "ChessClub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "new_sqlite_classes": [
+        "ChessClub"
+      ],
+      "tag": "club-v1"
+    }
+  ],
+  "services": [
+    {
+      "binding": "IDENTITY",
+      "service": "craftical-studio"
+    }
+  ]
+}

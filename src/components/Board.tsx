@@ -1,4 +1,5 @@
-﻿import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
+import { LastStroke } from '../effects/LastStroke'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { Square } from 'chess.js'
 import { Piece, type PieceCode } from '../chess/pieces'
 import type { MoveClass } from '../engine/stockfish'
@@ -20,6 +21,7 @@ export interface BoardProps {
   sideToMove: 'w' | 'b'
   dests: (from: Square) => Square[]          // legal targets (only used on user's turn)
   onMove: (from: Square, to: Square) => boolean
+  onCancelPremove?:()=>void
   onPremove?: (from: Square, to: Square) => void
   premove?: [Square, Square] | null
   lastMove?: [Square, Square] | null
@@ -53,34 +55,41 @@ const xySq = (x: number, y: number, o: 'w' | 'b'): Square | null => {
 
 /* ---------- spring-driven piece ---------- */
 type Kick = { dx: number; dy: number; vx: number; vy: number; n: number }
-function SpringPiece({ code, x, y, size, kick, stiffness }: { code: PieceCode; x: number; y: number; size: number; kick?: Kick; stiffness: number }) {
-  const el = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (!kick || !el.current) return
-    let px = kick.dx, py = kick.dy, vx = kick.vx, vy = kick.vy, last = performance.now(), raf = 0
-    const k = stiffness, c = 2 * Math.sqrt(k) * 0.62 // under-damped => a little overshoot "boing"
-    const step = (t: number) => {
-      const dt = Math.min(0.032, (t - last) / 1000); last = t
-      vx += (-k * px - c * vx) * dt; vy += (-k * py - c * vy) * dt
-      px += vx * dt; py += vy * dt
-      const speed = Math.hypot(vx, vy)
-      const squash = Math.min(0.12, speed / 9000)
-      if (el.current) el.current.style.transform = `translate(${px}px,${py}px) scale(${1 + squash},${1 - squash})`
-      if (Math.abs(px) + Math.abs(py) > 0.3 || speed > 5) raf = requestAnimationFrame(step)
-      else if (el.current) el.current.style.transform = ''
-    }
-    el.current.style.transform = `translate(${px}px,${py}px)`
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
-  }, [kick?.n])
-  return (
-    <div className="piece" style={{ left: x * size, top: y * size, width: size, height: size }}>
-      <div ref={el} style={{ width: '100%', height: '100%', willChange: 'transform' }}><Piece code={code} /></div>
-    </div>
-  )
+const SpringPiece=memo(function SpringPiece({ code, x, y, size, kick, duration }: { code: PieceCode; x: number; y: number; size: number; kick?: Kick; duration?: number }) {
+  const el=useRef<HTMLDivElement>(null)
+  useLayoutEffect(()=>{
+    if(!kick||!el.current||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    const kind=settings.get<string>('travel','spring')
+    if(kind==='instant')return
+    const at=(k:number)=>'translate3d('+kick.dx*k+'px,'+kick.dy*k+'px,0)'
+    const over=Math.min(.055,size*.085/Math.max(1,Math.hypot(kick.dx,kick.dy)))
+    const flight=el.current.animate(kind==='spring'?[
+      {transform:at(1),offset:0,easing:'cubic-bezier(.26,.58,.26,1)'},
+      {transform:at(-over)+' scale(1.045,.965)',offset:.64,easing:'ease-in-out'},
+      {transform:at(over*.24)+' scale(.993,1.012)',offset:.85},
+      {transform:'none'}
+    ]:[{transform:at(1),easing:'cubic-bezier(.23,.55,.34,1)'},{transform:'none'}],{duration:duration??settings.get('anim',220)})
+    flight.id='piece-'+kind
+    return ()=>flight.cancel()
+  },[kick])
+  return <div className="piece" style={{left:x*size,top:y*size,width:size,height:size}}>
+    <div ref={el} style={{width:'100%',height:'100%'}}><Piece code={code}/></div>
+  </div>
+})
+
+function plausible(code:string,from:Square,to:Square){
+ const x=Math.abs(from.charCodeAt(0)-to.charCodeAt(0)),dy=+to[1]-+from[1],y=Math.abs(dy)
+ switch(code[1]){
+ case 'p':return dy*(code[0]==='w'?1:-1)>0&&((y===1&&x<=1)||(y===2&&!x&&from[1]===(code[0]==='w'?'2':'7')))
+ case 'n':return x*y===2
+ case 'b':return x===y
+ case 'r':return !x||!y
+ case 'q':return !x||!y||x===y
+ case 'k':return Math.max(x,y)===1||(!y&&x===2&&from===(code[0]==='w'?'e1':'e8'))
+ default:return false
+ }
 }
 
-/* ---------- arrow geometry (knight moves are drawn as an L) ---------- */
 function arrowPath(a: Arrow, o: 'w' | 'b', s: number) {
   const A = sqXY(a.from, o), B = sqXY(a.to, o)
   const c = (p: { x: number; y: number }) => ({ x: (p.x + 0.5) * s, y: (p.y + 0.5) * s })
@@ -129,6 +138,7 @@ export function Board(p: BoardProps) {
 
   // Attach PaperFX & StudioVfx 2D Canvas Engines onto the outer overflow-visible board stage
   useEffect(() => {
+    if(!settings.get('extras',false)||matchMedia('(prefers-reduced-motion: reduce)').matches)return
     const fx = getPaperFX()
     const stage = stageRef.current
     if (!stage) return
@@ -153,7 +163,7 @@ export function Board(p: BoardProps) {
         if (p.paperFxRef) p.paperFxRef.current = null
       }
     }
-  }, [])
+  }, [settings.get("extras",false)])
 
   useEffect(() => {
     paperRef.current?.setFlipped(p.orientation === 'b')
@@ -163,8 +173,8 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const ev = p.paperMoveEvent
     if (!ev || !paperRef.current) return
-    if (!settings.get('effects', true) || getFxMode() === 'off') return
-    if (p.prismatic || ev.prismatic) return
+    if (!settings.get('effects', true) || ['minimal','off'].includes(getFxMode()) || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (getFxMode() === 'cinema' && (p.prismatic || ev.prismatic)) return
     const fx = getPaperFX()
     if (!fx) return
     if (ev.loadoutOverride) {
@@ -197,8 +207,8 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const ev = p.moveFxEvent
     if (!ev || !studioRef.current) return
-    if (!settings.get('effects', true) || getFxMode() === 'off') return
-    const prismatic = Boolean(p.prismatic || ev.prismatic)
+    if (!settings.get('effects', true) || ['minimal','off'].includes(getFxMode()) || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const prismatic = getFxMode() === 'cinema' && Boolean(p.prismatic || ev.prismatic)
     const src = getVfxSource()
     if (!prismatic && src.move !== 'studio') return
     const moveFx = ev.useDefault ? 'ink_outline' : (p.moveFx ?? getEquippedMoveFx())
@@ -208,8 +218,8 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const ev = p.capFxEvent
     if (!ev || !studioRef.current) return
-    if (!settings.get('effects', true) || getFxMode() === 'off') return
-    const prismatic = Boolean(p.prismatic || ev.prismatic)
+    if (!settings.get('effects', true) || ['minimal','off'].includes(getFxMode()) || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const prismatic = getFxMode() === 'cinema' && Boolean(p.prismatic || ev.prismatic)
     const src = getVfxSource()
     if (!prismatic && src.capture !== 'studio') return
     const captureFx = ev.useDefault ? 'cap_ink_blot' : (p.captureFx ?? getEquippedCaptureFx())
@@ -219,15 +229,16 @@ export function Board(p: BoardProps) {
   useEffect(() => {
     const fx = p.fx
     if (!fx || !studioRef.current) return
-    if (!settings.get('effects', true) || getFxMode() === 'off') return
-    const prismatic = Boolean(p.prismatic || fx.prismatic)
+    if (!settings.get('effects', true) || ['minimal','off'].includes(getFxMode()) || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const prismatic = getFxMode() === 'cinema' && Boolean(p.prismatic || fx.prismatic)
     const isMate = fx.kind === 'mate' || fx.kind === 'smothered' || fx.kind === 'backrank' || fx.kind === 'scholars' || fx.kind === 'fools'
     if (isMate) {
+      if (fx.strike && getFxMode() !== 'cinema') return
       const src = getVfxSource()
       if (!prismatic && src.mate !== 'studio') return
       studioRef.current.playFinisherFx({
         finisher: p.finisher ?? getEquippedFinisher(),
-        src: fx.src,
+        src: fx.strike?.square ?? fx.src,
         targetKing: fx.targets[0] ?? fx.src,
         winner: fx.winner ?? 'w',
         kingCode: fx.kingCode,
@@ -244,16 +255,16 @@ export function Board(p: BoardProps) {
   }, [p.pieces])
 
   // Animate moves that did not originate from a drag (engine, opponent, click-move, premove)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const before = prevPieces.current
     prevPieces.current = p.pieces
     if (handled.current) { handled.current = false; return }
-    if (!p.lastMove) return
+    if (!p.lastMove) {setKicks({}); return}
     const [from, to] = p.lastMove
     const moved = before.find((x) => x.sq === from)
     if (!moved) return
     const A = sqXY(from, p.orientation), B = sqXY(to, p.orientation)
-    setKicks((k) => ({ ...k, [to]: { dx: (A.x - B.x) * s, dy: (A.y - B.y) * s, vx: 0, vy: 0, n: Math.random() } }))
+    setKicks(({ [to]: { dx: (A.x - B.x) * s, dy: (A.y - B.y) * s, vx: 0, vy: 0, n: Math.random() } }))
     // castling: animate rook too
     if (moved.code[1] === 'k' && Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0])) === 2) {
       const r = to[1], ks = to[0] === 'g'
@@ -273,12 +284,15 @@ export function Board(p: BoardProps) {
 
   const tryMove = (from: Square, to: Square, drop?: { x: number; y: number }) => {
     if (from === to) return false
-    if (!myTurn) { p.onPremove?.(from, to); return false }
+    if(!myTurn){
+      if(p.onPremove&&plausible(pieceAt(from)?.code||'',from,to)){p.onPremove(from,to);return true}
+      return false
+    }
     if (!p.dests(from).includes(to)) return false
     if (drop) {
       const B = sqXY(to, p.orientation)
       handled.current = true
-      setKicks((k) => ({ ...k, [to]: { dx: drop.x - (B.x + 0.5) * s, dy: drop.y - (B.y + 0.5) * s, vx: vel.current.vx * 0.4, vy: vel.current.vy * 0.4, n: Math.random() } }))
+      setKicks(({ [to]: { dx: drop.x - (B.x + 0.5) * s, dy: drop.y - (B.y + 0.5) * s, vx: vel.current.vx * 0.4, vy: vel.current.vy * 0.4, n: Math.random() } }))
     }
     return p.onMove(from, to)
   }
@@ -307,45 +321,18 @@ export function Board(p: BoardProps) {
     }
   }
 
-  useEffect(() => {
-    if (!drag && !drawing) return
-    const handleMove = (e: PointerEvent) => {
-      if (!ref.current) return
-      const r = ref.current.getBoundingClientRect()
-      const x = e.clientX - r.left, y = e.clientY - r.top
-      if (drawingRef.current) {
-        const sq = xySq(Math.floor(x / s), Math.floor(y / s), p.orientation)
-        if (sq && sq !== drawingRef.current.to) {
-          const next = { ...drawingRef.current, to: sq }
-          drawingRef.current = next
-          setDrawing(next)
-        }
-        return
-      }
-      if (!dragRef.current) return
-      const now = performance.now(), v = vel.current, dt = Math.max(1, now - v.t) / 1000
-      vel.current = { x, y, t: now, vx: ((x - v.x) / dt) * 0.5 + v.vx * 0.5, vy: ((y - v.y) / dt) * 0.5 + v.vy * 0.5 }
-      const next = { from: dragRef.current.from, x, y }
-      dragRef.current = next
-      setDrag(next)
-    }
-    const handleUp = (e: PointerEvent) => {
-      if (!ref.current) return
-      const r = ref.current.getBoundingClientRect()
-      finishDragAt(e.clientX - r.left, e.clientY - r.top)
-    }
-    window.addEventListener('pointermove', handleMove)
-    window.addEventListener('pointerup', handleUp)
-    window.addEventListener('pointercancel', handleUp)
-    return () => {
-      window.removeEventListener('pointermove', handleMove)
-      window.removeEventListener('pointerup', handleUp)
-      window.removeEventListener('pointercancel', handleUp)
-    }
-  }, [!!drag, !!drawing, s, p.orientation, size])
-
+  const frame=useRef(0)
+  const cancel=()=>{setSel(null);setDrag(null);dragRef.current=null;drawingRef.current=null;setDrawing(null)}
+  useEffect(()=>()=>cancelAnimationFrame(frame.current),[])
+  useEffect(()=>{
+    if(!p.premove)return
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){cancel();p.onCancelPremove?.()}}
+    window.addEventListener('keydown',escape)
+    return ()=>window.removeEventListener('keydown',escape)
+  },[p.premove,p.onCancelPremove])
   const onDown = (e: React.PointerEvent) => {
-    if (p.interactive === false) return
+    if(p.interactive===false||!e.isPrimary)return
+    if(p.premove){p.onCancelPremove?.();if(e.button===2){cancel();return}}
     const { x, y } = local(e)
     const sq = sqAt(x, y)
     if (!sq) return
@@ -372,7 +359,7 @@ export function Board(p: BoardProps) {
     } else setSel(null)
   }
   const onMoveP = (e: React.PointerEvent) => {
-    // Handled reliably by window pointermove when dragging/drawing; keep fast local update
+    if(!e.isPrimary)return
     if (!dragRef.current && !drawingRef.current) return
     const { x, y } = local(e)
     if (drawingRef.current) {
@@ -389,15 +376,15 @@ export function Board(p: BoardProps) {
     vel.current = { x, y, t: now, vx: (x - v.x) / dt * 0.5 + v.vx * 0.5, vy: (y - v.y) / dt * 0.5 + v.vy * 0.5 }
     const next = { from: dragRef.current.from, x, y }
     dragRef.current = next
-    setDrag(next)
+    if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;if(dragRef.current)setDrag(dragRef.current)})
   }
   const onUp = (e: React.PointerEvent) => {
     const { x, y } = local(e)
-    finishDragAt(x, y)
+    if(e.isPrimary)finishDragAt(x, y)
   }
   const springBack = (from: Square, x: number, y: number) => {
     const A = sqXY(from, p.orientation)
-    setKicks((k) => ({ ...k, [from]: { dx: x - (A.x + 0.5) * s, dy: y - (A.y + 0.5) * s, vx: 0, vy: 0, n: Math.random() } }))
+    setKicks(({ [from]: { dx: x - (A.x + 0.5) * s, dy: y - (A.y + 0.5) * s, vx: 0, vy: 0, n: Math.random() } }))
   }
 
   const dests = sel && myTurn ? p.dests(sel) : []
@@ -410,7 +397,7 @@ export function Board(p: BoardProps) {
   const [shaking, setShaking] = useState(false)
 
   useEffect(() => {
-    if (!settings.get('boardShake', false)) return
+    if (getFxMode() !== 'cinema' || matchMedia('(prefers-reduced-motion: reduce)').matches || !settings.get('boardShake', false)) return
     const heavy = p.fx && ['mate', 'smothered', 'fools', 'scholars', 'backrank'].includes(p.fx.kind)
     if (!heavy) return
     setShaking(false)
@@ -425,7 +412,7 @@ export function Board(p: BoardProps) {
   return (
     <div className={`board-wrap ${shaking ? 'shake' : ''} ${p.prismatic ? 'prismatic' : ''}`}>
       <div ref={stageRef} className="board-stage">
-      <div ref={ref} className="board" onPointerDown={onDown} onPointerMove={onMoveP} onPointerUp={onUp} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
+      <div ref={ref} className="board" onPointerDown={onDown} onPointerMove={onMoveP} onPointerCancel={cancel} onPointerUp={onUp} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
         {/* squares */}
         {Array.from({ length: 64 }, (_, i) => {
           const x = i % 8, y = Math.floor(i / 8)
@@ -440,7 +427,7 @@ export function Board(p: BoardProps) {
         ))}
         {highlightLast && p.lastMove && hl(p.lastMove[0], 'hl last')}
         {highlightLast && p.lastMove && hl(p.lastMove[1], 'hl last')}
-        {p.badge && badgeInfo && (() => { const { x, y } = sqXY(p.badge.sq, p.orientation); return <div className="hl classed" style={{ left: x * s, top: y * s, width: s, height: s, background: badgeInfo.tint }} /> })()}
+        {p.badge && badgeInfo && (() => { const { x, y } = sqXY(p.badge.sq, p.orientation); return <div className="hl classed" style={{ left: x * s, top: y * s, width: s, height: s, background: badgeInfo.color+"77",boxShadow:"inset 0 0 0 3px "+badgeInfo.color }} /> })()}
         {p.premove && hl(p.premove[0], 'hl pre')}
         {p.premove && hl(p.premove[1], 'hl pre')}
         {hl(sel, 'hl sel')}
@@ -454,7 +441,7 @@ export function Board(p: BoardProps) {
         {p.pieces.map((pc) => {
           const { x, y } = sqXY(pc.sq, p.orientation)
           if (drag && drag.from === pc.sq) return null
-          return <SpringPiece key={pc.sq + pc.code} code={pc.code} x={x} y={y} size={s} kick={kicks[pc.sq]} stiffness={p.animMs ? Math.max(120, 260000 / (p.animMs * p.animMs) * 4) : 380} />
+          return <SpringPiece key={pc.sq + pc.code} code={pc.code} x={x} y={y} size={s} kick={kicks[pc.sq]} duration={p.animMs} />
         })}
         {/* arrows */}
         <svg className="arrows" width={size} height={size}>
@@ -469,16 +456,31 @@ export function Board(p: BoardProps) {
             )
           })}
         </svg>
+        {p.fx?.strike && (getFxMode() !== 'cinema' || matchMedia('(prefers-reduced-motion: reduce)').matches) && <LastStroke key={p.fxKey} strike={p.fx.strike} flip={p.orientation==='b'} foil={!!p.fx.prismatic} seal={p.fx.piece==='k'} still={getFxMode()==='minimal'}/>}
+        {p.moveFxEvent?.prismatic && getFxMode()==='crisp' && !p.fx?.strike && (() => {
+          const { x, y }=sqXY(p.moveFxEvent.to,p.orientation)
+          return <svg key={p.moveFxEvent.key} className="ink-corners" style={{left:x*s,top:y*s,width:s,height:s}} viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M6 29V6H29 M71 94H94V71" stroke="#28466b" strokeWidth="5" fill="none"/>
+            <path d="M6 29V6H29 M71 94H94V71" stroke="#f9d681" strokeWidth="2" fill="none"/>
+          </svg>
+        })()}
+        {p.moveFxEvent && !p.moveFxEvent.prismatic && !p.fx?.strike && (()=>{
+          const {x,y}=sqXY(p.moveFxEvent.to,p.orientation)
+          return <svg className="ink-impact" key={'seal'+p.moveFxEvent.key} aria-hidden="true" viewBox="0 0 100 100" style={{left:x*s,top:y*s,width:s,height:s}}>
+            <path d="M18 30L9 24M28 20L24 10M76 80L79 89M84 70L95 76M20 78Q43 91 70 82"/>
+            <circle cx="13" cy="15" r="3"/><circle cx="87" cy="85" r="2"/>
+          </svg>
+        })()}
         {/* badge */}
         {p.badge && badgeInfo && (() => {
           const { x, y } = sqXY(p.badge.sq, p.orientation)
-          return <div key={p.badge.sq + p.badge.cls} className="badge" title={badgeInfo.label} style={{ left: (x + 1) * s - s * 0.38, top: y * s - s * 0.12, width: s * 0.5, height: s * 0.5, background: badgeInfo.color }}>{badgeInfo.glyph}</div>
+          return <div key={p.badge.sq + p.badge.cls} className="badge" title={badgeInfo.label} style={{ left: (x + 1) * s - s * 0.39, top: y * s, width: s * 0.39, height: s * 0.39,fontSize:s*.22, background: badgeInfo.color }}>{badgeInfo.glyph}</div>
         })()}
         {/* dragged piece */}
         {drag && (() => { const pc = pieceAt(drag.from); return pc ? <div className="piece dragging" style={{ left: drag.x - s * 0.55, top: drag.y - s * 0.65, width: s * 1.1, height: s * 1.1 }}><Piece code={pc.code} /></div> : null })()}
       </div>
       {/* Non-occluding top-edge tactic banner outside overflow:hidden */}
-      {p.fx && <FxBanner key={'b' + p.fxKey} fx={p.fx} />}
+      {p.fx && !p.fx.strike && <FxBanner key={'b' + p.fxKey} fx={p.fx} />}
       </div>
     </div>
   )

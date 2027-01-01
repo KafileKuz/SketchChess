@@ -15,7 +15,7 @@ export function openFirstTimeGuide() {
 export function FirstTimeGuide() {
   const { lang } = useLang()
   const isTh = lang === 'th'
-  const [open, setOpen] = useState(() => !localStorage.getItem(ONBOARD_KEY))
+  const [open, setOpen] = useState(false)
   const [step, setStep] = useState(0)
   const [exp, setExp] = useState<'beg' | 'cas' | 'pro'>('beg')
 
@@ -53,7 +53,7 @@ export function FirstTimeGuide() {
         <button className="torn-close" onClick={() => finish()} aria-label="Close"><CloseIcon size={16} /></button>
 
         <div className="guide-head">
-          <div className="guide-pieces">
+          <div key={step} className="guide-pieces">
             <Piece code="wn" size={46} />
             <Piece code="wq" size={50} />
             <Piece code="wk" size={46} />
@@ -67,7 +67,7 @@ export function FirstTimeGuide() {
         </div>
 
         {step === 0 && (
-          <div className="guide-body">
+          <div className="guide-body" key={step}>
             <h3 className="hand" style={{ fontSize: '1.5rem', marginBottom: 8 }}>
               {isTh ? '1. คุณเล่นหมากรุกเก่งระดับไหนแล้ว?' : '1. What is your chess experience?'}
             </h3>
@@ -89,7 +89,7 @@ export function FirstTimeGuide() {
         )}
 
         {step === 1 && (
-          <div className="guide-body">
+          <div className="guide-body" key={step}>
             <h3 className="hand" style={{ fontSize: '1.5rem', marginBottom: 8 }}>
               {isTh ? '2. ฟีเจอร์หลัก & ระบบคำนวณ Elo 10 เกมแรก' : '2. Core Mechanics & 10-Game Elo Calibration'}
             </h3>
@@ -111,8 +111,8 @@ export function FirstTimeGuide() {
               <div className="guide-mini">
                 <BookIcon size={20} />
                 <div>
-                  <b>{isTh ? 'รีวิวเกมหลังจบ + เอฟเฟกต์วาดมือ 67 แบบ' : 'Post-Game Review + 67 Sketch Effects'}</b>
-                  <p>{isTh ? 'ไม่สปอยล์ระหว่างเกม ดูรีวิวหมากทีละตาหลังจบเกม พร้อมคัตซีนฉีกกระดาษ' : 'No live spoilers — review moves post-game, earn Ink Coins, and unlock PaperFX cutscenes.'}</p>
+                  <b>{isTh ? 'รีวิวเกมและลองหาตาตอบ' : 'Post-game review and replies'}</b>
+                  <p>{isTh ? 'ดูตาที่พลาดและแนวเดินที่ Stockfish แนะนำหลังเกม' : 'After the game, see the move you missed and the reply Stockfish recommends.'}</p>
                 </div>
               </div>
             </div>
@@ -124,7 +124,7 @@ export function FirstTimeGuide() {
         )}
 
         {step === 2 && (
-          <div className="guide-body">
+          <div className="guide-body" key={step}>
             <h3 className="hand" style={{ fontSize: '1.5rem', marginBottom: 8 }}>
               {isTh ? '3. พร้อมลงสนามหรือยัง?' : '3. Ready to make your first move?'}
             </h3>
