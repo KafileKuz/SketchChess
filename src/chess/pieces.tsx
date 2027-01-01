@@ -1,6 +1,5 @@
-// MisChess hand-inked piece set. Drawn on a 100x100 grid.
-// The "sketchy" look comes from an SVG turbulence filter (see InkDefs) applied to strokes,
-// a double outline (offset pencil line) and cross-hatching on the dark side.
+// Hand-inked vector chess silhouettes tuned to Craftical Studio Cream & Charcoal.
+// Zero live SVG turbulence filters so dragging, spring flights, and scrolling stay locked at 60–144 FPS.
 import type { JSX } from 'react'
 
 export type PieceCode = 'wp' | 'wn' | 'wb' | 'wr' | 'wq' | 'wk' | 'bp' | 'bn' | 'bb' | 'br' | 'bq' | 'bk'
@@ -18,20 +17,12 @@ export function InkDefs() {
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden>
       <defs>
-        <filter id="ink" x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" />
-          <feDisplacementMap in="SourceGraphic" scale="2.6" />
-        </filter>
-        <filter id="ink2" x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="21" />
-          <feDisplacementMap in="SourceGraphic" scale="3.4" />
-        </filter>
         <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-          <line x1="0" y1="0" x2="0" y2="6" stroke="#f3e9d2" strokeWidth="1.1" opacity=".35" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#f7ecda" strokeWidth="1.1" opacity=".21" />
         </pattern>
         <radialGradient id="clay" cx="35%" cy="30%" r="80%">
-          <stop offset="0" stopColor="#fffaf0" />
-          <stop offset="1" stopColor="#efe2c4" />
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="1" stopColor="#f0e3ca" />
         </radialGradient>
         <linearGradient id="prismatic-grad" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#ff5f87" />
@@ -48,19 +39,22 @@ export function InkDefs() {
 export function Piece({ code, size = '100%' }: { code: PieceCode; size?: string | number }): JSX.Element {
   const white = code[0] === 'w'
   const d = SHAPES[code[1]]
-  const ink = '#2a2420'
+  const ink = '#26211c'
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} style={{ display: 'block', overflow: 'visible' }}>
-      {/* soft shadow like a clay piece sitting on paper */}
       <ellipse cx="50" cy="86" rx="28" ry="5" fill="#000" opacity=".12" />
-      <g filter="url(#ink)">
-        <path d={d} fill={white ? 'url(#clay)' : '#2f2925'} stroke={ink} strokeWidth="3.4" strokeLinejoin="round" strokeLinecap="round" />
+      <g>
+        <path d={d} fill={white ? 'url(#clay)' : '#2e2823'} stroke={ink} strokeWidth="3.7" strokeLinejoin="round" strokeLinecap="round" />
         {!white && <path d={d} fill="url(#hatch)" />}
       </g>
-      {/* second, looser pencil pass */}
-      <g filter="url(#ink2)" opacity=".45">
-        <path d={d} fill="none" stroke={ink} strokeWidth="1.3" transform="translate(1.2 -0.8)" strokeLinecap="round" />
-      </g>
+      {!white && (
+        <g stroke="#f7ecda" strokeWidth="2.4" fill="none" strokeLinecap="round" opacity=".88">
+          {code === 'bn' && <circle cx="44" cy="34" r="2.6" fill="#f7ecda" />}
+          {code === 'bb' && <path d="M50 36v14M43 43h14" />}
+          {code === 'br' && <path d="M36 38h28" />}
+          {(code === 'bq' || code === 'bk') && <path d="M33 73h34" />}
+        </g>
+      )}
     </svg>
   )
 }

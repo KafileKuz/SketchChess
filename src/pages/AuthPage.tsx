@@ -3,7 +3,6 @@ import { useAuth, craftHref, accountUrl } from '../store/auth'
 import { useLang } from '../i18n'
 import { go } from '../router'
 import { GhostIcon, UserIcon } from '../components/Icons'
-import studioCrest from '../assets/art/studio-crest.jpg'
 
 export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const { user, continueAsGuest, logOut } = useAuth()
@@ -32,7 +31,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         <a href="#/home" className="identity-back" onClick={(e) => { e.preventDefault(); go('home') }}>
           ← SketchChess
         </a>
-        <img className="identity-seal" src={user?.avatar || studioCrest} alt="SketchChess" />
+        <img className={`identity-seal${user?.avatar ? '' : ' is-logo'}`} src={user?.avatar || '/favicon.svg'} alt="SketchChess" />
         <h1>
           {manage
             ? user.name

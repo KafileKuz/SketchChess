@@ -1,20 +1,10 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { InkDefs } from './chess/pieces'
 import { useRoute, go, type Route } from './router'
 import Home from './pages/Home'
-import Play from './pages/Play'
-import Puzzle from './pages/Puzzle'
-import Analysis from './pages/Analysis'
-import Online from './pages/Online'
-import LiveChess from './pages/LiveChess'
-import Learn from './pages/Learn'
-import Shop from './pages/Shop'
-import Leaderboard from './pages/Leaderboard'
-import AuthPage from './pages/AuthPage'
-import Profile from './pages/Profile'
-import Settings from './pages/Settings'
 import { ToastHost } from './components/Toast'
 import { FirstTimeGuide } from './components/FirstTimeGuide'
+import { SketchIcon } from './components/SketchIcon'
 import { useShop } from './store/shop'
 import { useAuth } from './store/auth'
 import { useElo } from './store/elo'
@@ -22,34 +12,38 @@ import { useSaveStatus, backupSave } from './store/player'
 import { resolveDisplayIdentity, TITLE_META, useBadges } from './store/badges'
 import { useFounder } from './store/founder'
 import { useSocial } from './store/social'
-import { LANGS, useLang, type Key, type Lang } from './i18n'
-import { playClick } from './game/sound'
+import { useLang, type Key, type Lang } from './i18n'
+import { playClick, setSoundEnabled } from './game/sound'
+import { settings } from './game/useBoardGame'
+import { codePattern, recent as lastRoomKey } from './online/club'
 import {
   BoltIcon,
-  BookIcon,
-  BotIcon,
-  ChartIcon,
   CoinIcon,
   GhostIcon,
-  GlobeIcon,
-  HomeIcon,
-  RadioIcon,
-  ShopIcon,
-  SlidersIcon,
-  TargetIcon,
-  TrophyIcon,
+  MuteIcon,
   UserIcon,
-  UsersIcon,
+  VolumeIcon,
 } from './components/Icons'
-import studioCrest from './assets/art/studio-crest.jpg'
 import './store/theme'
 import './App.css'
 import './craftical-ui.css'
 
+const Play = lazy(() => import('./pages/Play'))
+const Puzzle = lazy(() => import('./pages/Puzzle'))
+const Analysis = lazy(() => import('./pages/Analysis'))
+const Online = lazy(() => import('./pages/Online'))
+const LiveChess = lazy(() => import('./pages/LiveChess'))
+const Learn = lazy(() => import('./pages/Learn'))
+const Shop = lazy(() => import('./pages/Shop'))
+const Leaderboard = lazy(() => import('./pages/Leaderboard'))
+const AuthPage = lazy(() => import('./pages/AuthPage'))
+const Profile = lazy(() => import('./pages/Profile'))
+const Settings = lazy(() => import('./pages/Settings'))
+
 const NAV_GROUPS: { labelEn: string; labelTh: string; items: [Route, Key][] }[] = [
   {
     labelEn: 'Play',
-    labelTh: 'กระดานเล่น',
+    labelTh: 'เล่นหมากรุก',
     items: [
       ['home', 'nav_home'],
       ['bot', 'nav_bot'],
@@ -60,7 +54,7 @@ const NAV_GROUPS: { labelEn: string; labelTh: string; items: [Route, Key][] }[] 
   },
   {
     labelEn: 'Study',
-    labelTh: 'ฝึกฝน & อันดับ',
+    labelTh: 'ฝึกฝนและอันดับ',
     items: [
       ['analysis', 'nav_analysis'],
       ['puzzle', 'nav_puzzle'],
@@ -78,26 +72,26 @@ const NAV_GROUPS: { labelEn: string; labelTh: string; items: [Route, Key][] }[] 
   },
 ]
 
-function NavIcon({ route }: { route: Route }) {
-  switch (route) {
-    case 'home': return <HomeIcon size={16} />
-    case 'bot': return <BotIcon size={16} />
-    case 'local': return <UsersIcon size={16} />
-    case 'online': return <GlobeIcon size={16} />
-    case 'live': return <RadioIcon size={16} />
-    case 'analysis': return <ChartIcon size={16} />
-    case 'puzzle': return <TargetIcon size={16} />
-    case 'learn': return <BookIcon size={16} />
-    case 'leaderboard': return <TrophyIcon size={16} />
-    case 'shop': return <ShopIcon size={16} />
-    case 'settings': return <SlidersIcon size={16} />
-    default: return <HomeIcon size={16} />
+const RAIL_COLLAPSE_KEY = 'sketch.railCollapsed'
+
+function readLastRoom(): boolean {
+  try {
+    return codePattern.test(localStorage.getItem(lastRoomKey) || '')
+  } catch {
+    return false
   }
 }
 
 export default function App() {
   const [route, q] = useRoute()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    try { return localStorage.getItem(RAIL_COLLAPSE_KEY) === '1' } catch { return false }
+  })
+  const [soundOn, setSoundOn] = useState(() => settings.get('sound', true))
+  const [liveCount, setLiveCount] = useState(0)
+  const [hasRoom, setHasRoom] = useState(readLastRoom)
+
   const { coins } = useShop()
   const { user } = useAuth()
   const elo = useElo()
@@ -110,7 +104,54 @@ export default function App() {
 
   useEffect(() => {
     setMenuOpen(false)
+    setHasRoom(readLastRoom())
   }, [route])
+
+  useEffect(() => {
+    setSoundEnabled(soundOn)
+  }, [soundOn])
+
+  useEffect(() => {
+    const syncSound = () => setSoundOn(settings.get('sound', true))
+    window.addEventListener('sketch-settings', syncSound)
+    return () => window.removeEventListener('sketch-settings', syncSound)
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    const poll = () => {
+      fetch('/api/chess/live', { signal: AbortSignal.timeout(5000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => { if (alive && Array.isArray(data)) setLiveCount(data.length) })
+        .catch(() => {})
+    }
+    poll()
+    const tm = window.setInterval(poll, 30000)
+    return () => { alive = false; clearInterval(tm) }
+  }, [])
+
+  const toggleCollapse = () => {
+    setRailCollapsed((prev) => {
+      const next = !prev
+      try { localStorage.setItem(RAIL_COLLAPSE_KEY, next ? '1' : '0') } catch {}
+      return next
+    })
+  }
+
+  const toggleSound = () => {
+    const next = !soundOn
+    setSoundOn(next)
+    settings.set('sound', next)
+    setSoundEnabled(next)
+    window.dispatchEvent(new Event('sketch-settings'))
+    if (next) playClick()
+  }
+
+  const toggleLang = () => {
+    const next: Lang = lang === 'th' ? 'en' : 'th'
+    setLang(next)
+    playClick()
+  }
 
   const activePersona = founder.kuzActive ? 'kuz' : badges.personaMode
   const displayId = resolveDisplayIdentity(
@@ -127,28 +168,54 @@ export default function App() {
     go(r)
   }
 
+  const loadingFallback = (
+    <div className="route-loading" role="status">
+      <img src="/favicon.svg" alt="" width="36" height="36" />
+      <span>{isTh ? 'กำลังโหลดกระดาน…' : 'Loading board…'}</span>
+    </div>
+  )
+
   if (route === 'login' || route === 'signup') {
     return (
       <>
         <InkDefs />
-        <AuthPage key={route} mode={route} />
+        <Suspense fallback={loadingFallback}>
+          <AuthPage key={route} mode={route} />
+        </Suspense>
         <ToastHost />
       </>
     )
   }
 
   return (
-    <div className="atelier-shell" data-route={route}>
+    <div className={`atelier-shell${railCollapsed ? ' rail-collapsed' : ''}`} data-route={route}>
       <InkDefs />
       <aside className={`sidebar-rail ${menuOpen ? 'open' : ''}`}>
         <div className="rail-topbar">
-          <a href="#/home" className="brand-head" onClick={(e) => { e.preventDefault(); navTo('home') }}>
-            <img src={studioCrest} alt="SketchChess crest" className="brand-crest" />
+          <a
+            href="#/home"
+            className="brand-head"
+            title="SketchChess · Craftical Studio"
+            onClick={(e) => { e.preventDefault(); navTo('home') }}
+          >
+            <img src="/favicon.svg" alt="SketchChess" className="brand-crest" />
             <div className="brand-copy">
               <span className="brand-title">Sketch<span>Chess</span></span>
               <span className="brand-sub">Craftical Studio</span>
             </div>
           </a>
+
+          <button
+            type="button"
+            className="rail-collapse-btn"
+            aria-label={railCollapsed ? (isTh ? 'ขยายแถบเมนู' : 'Expand sidebar') : (isTh ? 'ย่อแถบเมนู' : 'Collapse sidebar')}
+            title={railCollapsed ? (isTh ? 'ขยายแถบเมนู' : 'Expand sidebar') : (isTh ? 'ย่อแถบเมนู' : 'Collapse sidebar')}
+            onClick={toggleCollapse}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={railCollapsed ? 'M6 3l5 5-5 5' : 'M10 3L5 8l5 5'} />
+            </svg>
+          </button>
 
           <button
             type="button"
@@ -176,12 +243,22 @@ export default function App() {
                       key={r}
                       href={`#/${r}`}
                       aria-current={isOn ? 'page' : undefined}
+                      title={t(key)}
                       className={`rail-link ${isOn ? 'on' : ''}`}
                       onClick={(e) => { e.preventDefault(); navTo(r) }}
                     >
-                      <span className="rail-ico"><NavIcon route={r} /></span>
+                      <span className="rail-ico"><SketchIcon route={r} size={22} /></span>
                       <span className="rail-label">{t(key)}</span>
-                      {r === 'live' && <span className="live-dot rail-live-dot" aria-hidden="true" />}
+                      {r === 'online' && hasRoom && !isOn && (
+                        <span className="rail-badge-room" title={isTh ? 'มีห้องล่าสุดที่กลับเข้าไปได้' : 'Active room available'}>1</span>
+                      )}
+                      {r === 'live' && (
+                        <span className="rail-live-wrap">
+                          {liveCount > 0 && <span className="rail-badge-live">{liveCount}</span>}
+                          <span className="live-dot" aria-hidden="true" />
+                        </span>
+                      )}
+                      {isOn && <span className="rail-chev" aria-hidden="true">›</span>}
                     </a>
                   )
                 })}
@@ -209,13 +286,19 @@ export default function App() {
             <span className="dock-meta">
               <span className="dock-name">{displayId.name}</span>
               <span className="dock-sub">
-                {user?.isGuest ? (isTh ? 'ผู้เยี่ยมชม' : 'Guest') : user ? 'CraftID' : (isTh ? 'ซิงก์ข้ามอุปกรณ์' : 'Sync with CraftID')}
+                {user?.isGuest
+                  ? (isTh ? 'ผู้เยี่ยมชม' : 'Guest')
+                  : user
+                    ? (sync === 'saved' ? (isTh ? 'CraftID · ซิงก์แล้ว' : 'CraftID · Synced') : 'CraftID')
+                    : (isTh ? 'ซิงก์กับ CraftID' : 'Sync with CraftID')}
               </span>
             </span>
             {founder.kuzActive && (
               <span className="title-badge" style={{ ...TITLE_META.DEV, padding: '1px 5px', fontSize: '.62rem' }}>DEV</span>
             )}
+            <span className="dock-chev" aria-hidden="true">›</span>
           </a>
+
           <div className="dock-stats">
             <a className="elo-pill" href="#/profile" onClick={(e) => { e.preventDefault(); navTo('profile') }} title={t('pz_rating')}>
               <BoltIcon size={12} color={elo.tier.color} />
@@ -225,12 +308,24 @@ export default function App() {
               <CoinIcon size={13} />
               <span>{coins}</span>
             </a>
-            <label className="lang-select-wrap" title="Language">
-              <GlobeIcon size={12} />
-              <select className="lang-select" aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
-                {LANGS.map((l) => <option key={l.code} value={l.code}>{l.code.toUpperCase()}</option>)}
-              </select>
-            </label>
+            <button
+              type="button"
+              className={`dock-util-btn${soundOn ? '' : ' muted'}`}
+              onClick={toggleSound}
+              aria-label={soundOn ? (isTh ? 'ปิดเสียง' : 'Mute sound') : (isTh ? 'เปิดเสียง' : 'Unmute sound')}
+              title={soundOn ? (isTh ? 'ปิดเสียง' : 'Mute sound') : (isTh ? 'เปิดเสียง' : 'Unmute sound')}
+            >
+              {soundOn ? <VolumeIcon size={13} /> : <MuteIcon size={13} />}
+            </button>
+            <button
+              type="button"
+              className="dock-lang-btn"
+              onClick={toggleLang}
+              aria-label={isTh ? 'Switch to English' : 'เปลี่ยนเป็นภาษาไทย'}
+              title={isTh ? 'Switch to English' : 'เปลี่ยนเป็นภาษาไทย'}
+            >
+              {lang === 'th' ? 'TH' : 'EN'}
+            </button>
           </div>
         </div>
       </aside>
@@ -246,19 +341,21 @@ export default function App() {
             <button type="button" onClick={backupSave}>{isTh ? 'ดาวน์โหลดสำเนา' : 'Download backup'}</button>
           </div>
         )}
-        {route === 'home' && <Home />}
-        {route === 'bot' && <Play key="bot" mode="bot" />}
-        {route === 'local' && <Play key="local" mode="local" />}
-        {route === 'puzzle' && <Puzzle />}
-        {route === 'analysis' && <Analysis />}
-        {route === 'online' && <Online query={q} />}
-        {route === 'live' && <LiveChess />}
-        {route === 'learn' && <Learn />}
-        {route === 'shop' && <Shop />}
-        {route === 'premium' && <Shop />}
-        {route === 'leaderboard' && <Leaderboard />}
-        {route === 'profile' && <Profile />}
-        {route === 'settings' && <Settings />}
+        <Suspense fallback={loadingFallback}>
+          {route === 'home' && <Home />}
+          {route === 'bot' && <Play key="bot" mode="bot" />}
+          {route === 'local' && <Play key="local" mode="local" />}
+          {route === 'puzzle' && <Puzzle />}
+          {route === 'analysis' && <Analysis />}
+          {route === 'online' && <Online query={q} />}
+          {route === 'live' && <LiveChess />}
+          {route === 'learn' && <Learn />}
+          {route === 'shop' && <Shop />}
+          {route === 'premium' && <Shop />}
+          {route === 'leaderboard' && <Leaderboard />}
+          {route === 'profile' && <Profile />}
+          {route === 'settings' && <Settings />}
+        </Suspense>
         <footer>{t('footer')}</footer>
       </div>
 

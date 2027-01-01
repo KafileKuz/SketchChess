@@ -53,6 +53,25 @@ const xySq = (x: number, y: number, o: 'w' | 'b'): Square | null => {
   return (o === 'w' ? FILES[x] + (8 - y) : FILES[7 - x] + (y + 1)) as Square
 }
 
+/* ---------- memoized static grid + coordinates ---------- */
+const BoardGrid = memo(function BoardGrid({ size, orientation, showCoords }: { size: number; orientation: 'w' | 'b'; showCoords: boolean }) {
+  const s = size / 8
+  return (
+    <>
+      {Array.from({ length: 64 }, (_, i) => {
+        const x = i % 8, y = Math.floor(i / 8)
+        return <div key={i} className={`sq ${(x + y) % 2 ? 'dark' : 'light'}`} style={{ left: x * s, top: y * s, width: s, height: s }} />
+      })}
+      {showCoords && Array.from({ length: 8 }, (_, i) => (
+        <span key={'f' + i} className="coord file" style={{ left: i * s + s - 12, top: size - 16 }}>{orientation === 'w' ? FILES[i] : FILES[7 - i]}</span>
+      ))}
+      {showCoords && Array.from({ length: 8 }, (_, i) => (
+        <span key={'r' + i} className="coord rank" style={{ left: 3, top: i * s + 2 }}>{orientation === 'w' ? 8 - i : i + 1}</span>
+      ))}
+    </>
+  )
+})
+
 /* ---------- spring-driven piece ---------- */
 type Kick = { dx: number; dy: number; vx: number; vy: number; n: number }
 const SpringPiece=memo(function SpringPiece({ code, x, y, size, kick, duration }: { code: PieceCode; x: number; y: number; size: number; kick?: Kick; duration?: number }) {
@@ -119,8 +138,9 @@ export function Board(p: BoardProps) {
   const [size, setSize] = useState(480)
   const s = size / 8
   const [sel, setSel] = useState<Square | null>(null)
-  const [drag, setDrag] = useState<{ from: Square; x: number; y: number } | null>(null)
+  const [dragFrom, setDragFrom] = useState<Square | null>(null)
   const dragRef = useRef<{ from: Square; x: number; y: number } | null>(null)
+  const draggingElRef = useRef<HTMLDivElement>(null)
   const vel = useRef({ x: 0, y: 0, t: 0, vx: 0, vy: 0 })
   const [kicks, setKicks] = useState<Record<string, Kick>>({})
   const [arrows, setArrows] = useState<Arrow[]>([])
@@ -309,7 +329,7 @@ export function Board(p: BoardProps) {
     const cur = dragRef.current
     if (!cur) return
     dragRef.current = null
-    setDrag(null)
+    setDragFrom(null)
     const to = sqAt(x, y)
     const from = cur.from
     if (to && to !== from) {
@@ -322,7 +342,7 @@ export function Board(p: BoardProps) {
   }
 
   const frame=useRef(0)
-  const cancel=()=>{setSel(null);setDrag(null);dragRef.current=null;drawingRef.current=null;setDrawing(null)}
+  const cancel=()=>{setSel(null);setDragFrom(null);dragRef.current=null;drawingRef.current=null;setDrawing(null)}
   useEffect(()=>()=>cancelAnimationFrame(frame.current),[])
   useEffect(()=>{
     if(!p.premove)return
@@ -353,7 +373,7 @@ export function Board(p: BoardProps) {
       setSel(sq)
       const d = { from: sq, x, y }
       dragRef.current = d
-      setDrag(d)
+      setDragFrom(sq)
       vel.current = { x, y, t: performance.now(), vx: 0, vy: 0 }
       ref.current?.setPointerCapture?.(e.pointerId)
     } else setSel(null)
@@ -376,7 +396,16 @@ export function Board(p: BoardProps) {
     vel.current = { x, y, t: now, vx: (x - v.x) / dt * 0.5 + v.vx * 0.5, vy: (y - v.y) / dt * 0.5 + v.vy * 0.5 }
     const next = { from: dragRef.current.from, x, y }
     dragRef.current = next
-    if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;if(dragRef.current)setDrag(dragRef.current)})
+    if (!frame.current) {
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0
+        const cur = dragRef.current
+        const el = draggingElRef.current
+        if (cur && el) {
+          el.style.transform = `translate3d(${cur.x - s * 0.55}px, ${cur.y - s * 0.65}px, 0)`
+        }
+      })
+    }
   }
   const onUp = (e: React.PointerEvent) => {
     const { x, y } = local(e)
@@ -413,18 +442,8 @@ export function Board(p: BoardProps) {
     <div className={`board-wrap ${shaking ? 'shake' : ''} ${p.prismatic ? 'prismatic' : ''}`}>
       <div ref={stageRef} className="board-stage">
       <div ref={ref} className="board" onPointerDown={onDown} onPointerMove={onMoveP} onPointerCancel={cancel} onPointerUp={onUp} onDragStart={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
-        {/* squares */}
-        {Array.from({ length: 64 }, (_, i) => {
-          const x = i % 8, y = Math.floor(i / 8)
-          return <div key={i} className={`sq ${(x + y) % 2 ? 'dark' : 'light'}`} style={{ left: x * s, top: y * s, width: s, height: s }} />
-        })}
-        {/* coordinates */}
-        {showCoords && Array.from({ length: 8 }, (_, i) => (
-          <span key={'f' + i} className="coord file" style={{ left: i * s + s - 12, top: size - 16 }}>{p.orientation === 'w' ? FILES[i] : FILES[7 - i]}</span>
-        ))}
-        {showCoords && Array.from({ length: 8 }, (_, i) => (
-          <span key={'r' + i} className="coord rank" style={{ left: 3, top: i * s + 2 }}>{p.orientation === 'w' ? 8 - i : i + 1}</span>
-        ))}
+        {/* memoized squares & coordinates */}
+        <BoardGrid size={size} orientation={p.orientation} showCoords={showCoords} />
         {highlightLast && p.lastMove && hl(p.lastMove[0], 'hl last')}
         {highlightLast && p.lastMove && hl(p.lastMove[1], 'hl last')}
         {p.badge && badgeInfo && (() => { const { x, y } = sqXY(p.badge.sq, p.orientation); return <div className="hl classed" style={{ left: x * s, top: y * s, width: s, height: s, background: badgeInfo.color+"77",boxShadow:"inset 0 0 0 3px "+badgeInfo.color }} /> })()}
@@ -440,7 +459,7 @@ export function Board(p: BoardProps) {
         {/* pieces */}
         {p.pieces.map((pc) => {
           const { x, y } = sqXY(pc.sq, p.orientation)
-          if (drag && drag.from === pc.sq) return null
+          if (dragFrom && dragFrom === pc.sq) return null
           return <SpringPiece key={pc.sq + pc.code} code={pc.code} x={x} y={y} size={s} kick={kicks[pc.sq]} duration={p.animMs} />
         })}
         {/* arrows */}
@@ -449,7 +468,7 @@ export function Board(p: BoardProps) {
             const { d, head, prev } = arrowPath(a, p.orientation, s)
             const ang = Math.atan2(head.y - prev.y, head.x - prev.x) * 180 / Math.PI
             return (
-              <g key={i} opacity=".82" filter="url(#ink)">
+              <g key={i} opacity=".82">
                 <path d={d} stroke={a.color} strokeWidth={s * 0.16} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 <polygon points={`0,${-s * 0.24} ${s * 0.36},0 0,${s * 0.24}`} fill={a.color} transform={`translate(${head.x - Math.cos(ang * Math.PI / 180) * s * 0.3} ${head.y - Math.sin(ang * Math.PI / 180) * s * 0.3}) rotate(${ang})`} />
               </g>
@@ -476,8 +495,28 @@ export function Board(p: BoardProps) {
           const { x, y } = sqXY(p.badge.sq, p.orientation)
           return <div key={p.badge.sq + p.badge.cls} className="badge" title={badgeInfo.label} style={{ left: (x + 1) * s - s * 0.39, top: y * s, width: s * 0.39, height: s * 0.39,fontSize:s*.22, background: badgeInfo.color }}>{badgeInfo.glyph}</div>
         })()}
-        {/* dragged piece */}
-        {drag && (() => { const pc = pieceAt(drag.from); return pc ? <div className="piece dragging" style={{ left: drag.x - s * 0.55, top: drag.y - s * 0.65, width: s * 1.1, height: s * 1.1 }}><Piece code={pc.code} /></div> : null })()}
+        {/* dragged piece (zero-rerender transform via ref) */}
+        {dragFrom && (() => {
+          const pc = pieceAt(dragFrom)
+          const x = dragRef.current?.x ?? 0
+          const y = dragRef.current?.y ?? 0
+          return pc ? (
+            <div
+              ref={draggingElRef}
+              className="piece dragging"
+              style={{
+                left: 0,
+                top: 0,
+                width: s * 1.1,
+                height: s * 1.1,
+                transform: `translate3d(${x - s * 0.55}px, ${y - s * 0.65}px, 0)`,
+                willChange: 'transform',
+              }}
+            >
+              <Piece code={pc.code} />
+            </div>
+          ) : null
+        })()}
       </div>
       {/* Non-occluding top-edge tactic banner outside overflow:hidden */}
       {p.fx && !p.fx.strike && <FxBanner key={'b' + p.fxKey} fx={p.fx} />}

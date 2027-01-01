@@ -5,6 +5,9 @@ let account='',revision=-1,timer=0,dirty=false,sending=false
 type Status='local'|'saving'|'saved'|'offline'|'conflict'
 let status:Status='local'
 const subs=new Set<()=>void>()
+const dataSubs=new Set<()=>void>()
+export function onPlayerSync(fn:()=>void){dataSubs.add(fn);return ()=>{dataSubs.delete(fn)}}
+const emitDataSync=()=>dataSubs.forEach(f=>f())
 function notify(s:Status){status=s;subs.forEach(f=>f())}
 export function useSaveStatus(){return useSyncExternalStore(f=>{subs.add(f);return ()=>{subs.delete(f)}},()=>status)}
 export const scoped=(k:string)=>account?k+'.'+account:k
@@ -15,6 +18,7 @@ function snapshot(){
 }
 export async function openSave(uid:string){
  account=uid
+ emitDataSync()
  const pendingKey=scoped('sketch.pending')
  try{
   const res=await fetch('/api/player',{cache:'no-store',signal:AbortSignal.timeout(4500)})
@@ -31,6 +35,7 @@ export async function openSave(uid:string){
     if(current.data[name]===null)localStorage.removeItem(scoped(key))
     else localStorage.setItem(scoped(key),JSON.stringify(current.data[name]))
   }
+  emitDataSync()
   notify('saved')
  }catch{revision=Number(localStorage.getItem(scoped('sketch.version'))??-1);notify('offline')}
 }

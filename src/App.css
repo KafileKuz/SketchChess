@@ -20,11 +20,7 @@ body {
     radial-gradient(circle at 86% 92%, #eae0ca 0, transparent 52%),
     var(--paper);
 }
-/* paper grain */
-body::before {
-  content: ''; position: fixed; inset: 0; pointer-events: none; opacity: .18; z-index: 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .2 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
+/* paper grain removed for locked 60-144 FPS performance */
 
 .atelier-shell {
   position: relative; z-index: 1; overflow-x: clip;
@@ -34,8 +30,7 @@ body::before {
   position: sticky; top: 0; height: 100vh; overflow-y: auto;
   display: flex; flex-direction: column; gap: 14px;
   padding: 18px 14px 14px;
-  background: rgba(251, 248, 240, 0.86);
-  backdrop-filter: blur(8px);
+  background: #fbf5ea;
   border-right: 1px solid var(--line);
 }
 .brand-head {

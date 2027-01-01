@@ -1,4 +1,4 @@
-import {scheduleSave,scoped} from './player'
+import {onPlayerSync,scheduleSave,scoped} from './player'
 import { useEffect, useState } from 'react'
 import type { MoveClass } from '../engine/stockfish'
 
@@ -39,6 +39,7 @@ export const BOT_ELOS = [200, 450, 750, 1050, 1350, 1650, 2000, 2500] as const
 const KEY = 'sketch.elo'
 const subs = new Set<() => void>()
 const notify = () => subs.forEach((f) => f())
+onPlayerSync(notify)
 
 const defaultElo = (): EloState => ({
   rating: 1000,

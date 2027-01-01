@@ -1,4 +1,4 @@
-import {scheduleSave,scoped} from './player'
+import {onPlayerSync,scheduleSave,scoped} from './player'
 import { useEffect, useState } from 'react'
 
 export type FinisherId =
@@ -80,6 +80,7 @@ const set = (k: string, v: unknown) => {localStorage.setItem(scoped('paper.' + k
 
 const subs = new Set<() => void>()
 const notify = () => subs.forEach((f) => f())
+onPlayerSync(() => { applyPalette(); notify() })
 
 const DEFAULTS_OWNED = ['paper_rip', 'ink_splat', 'cap_paper_rip', 'ink_outline']
 
